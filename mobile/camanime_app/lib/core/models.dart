@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 ///   flutter build apk --release --dart-define=CAMANIME_API=https://your-host
 const String apiHost = String.fromEnvironment(
   'CAMANIME_API',
-  defaultValue: 'https://camanime.onrender.com',
+  defaultValue: 'https://camanjme.camanime.workers.dev',
 );
 
 /// Every host that serves the same CamAnime API. The app asks the primary
@@ -15,7 +15,6 @@ const String apiHost = String.fromEnvironment(
 /// single host being down never stops playback.
 const List<String> apiHostFallbacks = [
   'https://camanjme.camanime.workers.dev',
-  'https://camanime.onrender.com',
 ];
 
 /// Global navigator key used by background-triggered actions (notification taps,

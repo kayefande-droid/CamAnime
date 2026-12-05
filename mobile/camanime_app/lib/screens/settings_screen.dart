@@ -571,7 +571,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 subtitle: 'Primary site · catalogue, downloads, developer API',
                 trailing: const Icon(Icons.open_in_new_rounded,
                     color: CamColors.inkDim, size: 18),
-                onTap: () => _openSite('https://camanime.onrender.com'),
+                onTap: () => _openSite('https://camanjme.camanime.workers.dev'),
               ),
               const Divider(height: 1),
               _tile(
@@ -852,8 +852,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   style: TextStyle(
                       color: CamColors.inkDim, fontSize: 12, height: 1.45)),
               const SizedBox(height: 12),
-              const Text('camanime.onrender.com',
-                  style: TextStyle(fontSize: 11.5)),
               const Text('camanjme.camanime.workers.dev',
                   style: TextStyle(fontSize: 11.5)),
               const SizedBox(height: 10),

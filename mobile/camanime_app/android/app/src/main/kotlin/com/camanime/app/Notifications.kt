@@ -467,7 +467,7 @@ object Notifications {
                     "Accept",
                     "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"
                 )
-                setRequestProperty("Referer", "https://camanime.onrender.com/")
+                setRequestProperty("Referer", "https://camanjme.camanime.workers.dev/")
                 setInstanceFollowRedirects(true)
                 connect()
             }

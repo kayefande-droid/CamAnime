@@ -120,7 +120,7 @@ class AppNotifications {
       String? version;
       if (action == 'update') {
         try {
-          final uri = Uri.parse('https://camanime.onrender.com/api/version');
+          final uri = Uri.parse('https://camanjme.camanime.workers.dev/api/version');
           final r = await http.get(uri).timeout(const Duration(seconds: 10));
           if (r.statusCode == 200) {
             final v = jsonDecode(r.body) as Map<String, dynamic>;

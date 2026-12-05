@@ -107,6 +107,11 @@ class _PlayerScreenState extends State<PlayerScreen>
   double _volume = 1.0;
   double _brightness = 1.0;
   bool _fullscreen = false;
+  /// True while the device itself is held sideways. A phone rotated to
+  /// landscape should fill the screen even if the user never tapped the
+  /// fullscreen button, otherwise the portrait frame is left letterboxed and
+  /// looks broken when the screen turns.
+  bool _landscape = false;
   /// How the video is framed. Persisted across episodes, fullscreen and app
   /// restarts; see lib/core/player_ratio.dart for the frame math.
   PlayerRatio _ratio = PlayerRatio.auto;
@@ -213,6 +218,21 @@ class _PlayerScreenState extends State<PlayerScreen>
     _variant = null;
     _boot();
     _loadRecommendationsWhenIdle();
+  }
+
+  @override
+  void didChangeMetrics() {
+    final views = WidgetsBinding.instance.platformDispatcher.views;
+    if (views.isEmpty) return;
+    final size = views.first.physicalSize;
+    if (size.width <= 0 || size.height <= 0) return;
+    final landscape = size.width > size.height;
+    if (landscape == _landscape) return;
+    setState(() => _landscape = landscape);
+    // Turning the phone is an implicit request for the big picture: hide the
+    // system bars so the video is not inset by the safe area in landscape.
+    unawaited(SystemChrome.setEnabledSystemUIMode(
+        landscape ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge));
   }
 
   @override
@@ -932,7 +952,8 @@ class _PlayerScreenState extends State<PlayerScreen>
   @override
 
   Widget build(BuildContext context) {
-    if (_fullscreen) {
+    final immersive = _fullscreen || _landscape;
+    if (immersive) {
       // Immersive mode keeps the same player, but gives every available pixel
       // to the video and lets the back gesture exit fullscreen first.
       return PopScope(

@@ -1,7 +1,7 @@
 name: camanime_app
 description: CamAnime Flutter app for shared anime discovery, cached artwork, and authorized playback. Made by kayefande-droid & co.
 publish_to: none
-version: 2.17.5+36
+version: 2.18.0+37
 environment:
   sdk: ">=3.2.0 <4.0.0"
 dependencies:

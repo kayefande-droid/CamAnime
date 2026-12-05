@@ -83,7 +83,9 @@ class VersionPolicy {
   }
 
   String get resolvedDownloadUrl {
-    if (downloadUrl.isEmpty) return 'https://camanime.onrender.com/get/android';
+    if (downloadUrl.isEmpty) {
+      return 'https://camanjme.camanime.workers.dev/get/android';
+    }
     if (downloadUrl.startsWith('http')) return downloadUrl;
     final base = apiHost.replaceFirst(RegExp(r'/+$'), '');
     return '$base${downloadUrl.startsWith('/') ? '' : '/'}$downloadUrl';
@@ -249,16 +251,16 @@ class _UpdateRequiredScreenState extends State<UpdateRequiredScreen> {
     try {
       final ok = await launchUrl(Uri.parse(url),
           mode: LaunchMode.externalApplication);
-      if (!ok) _snack('Open camanime.onrender.com in your browser to download.');
+      if (!ok) _snack('Open the CamAnime site in your browser to download.');
     } catch (_) {
-      _snack('Open camanime.onrender.com in your browser to download.');
+      _snack('Open the CamAnime site in your browser to download.');
     }
   }
 
   Future<void> _openWebsite() => _openLink(
       widget.policy.downloadUrl.startsWith('http')
           ? widget.policy.resolvedDownloadUrl
-          : 'https://camanime.onrender.com/get/android');
+          : 'https://camanjme.camanime.workers.dev/get/android');
 
   Future<void> _openMirror() => _openLink(widget.policy.resolvedMirrorUrl);
 

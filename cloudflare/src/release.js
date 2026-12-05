@@ -8,6 +8,9 @@
  * Keep LATEST_* in step with `mobile/camanime_app/pubspec.yaml` and
  * `lib/core/version_gate.dart`.
  */
+// Stays on the published build until the next APK is actually uploaded to R2:
+// advertising 37 while /get/android still serves build 36 makes every install
+// offer an update that can never complete.
 export const LATEST_VERSION = "2.17.5";
 export const LATEST_BUILD = 36;
 
@@ -26,13 +29,13 @@ export const APK_SHA256 = "a024bdeb5a75f786cdaa3318dd5ae0682f4fa99daa07d8a41cb17
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
-  "Build 36: English subtitles load automatically on every native stream, "
-  "sub and dub alike, as a single English track with the CC control "
-  "already on. Also includes the in-app diagnostics screen, "
-  "source-owned rankings and trending, DUB badges, aired-only episode "
-  "lists, background notifications delivered while the app is closed, a "
-  "fast update check, admin account recognition, shared comment threads, "
-  "and this mirror styled with the same design as the main site.";
+  "Build 37: everything now runs on Cloudflare — catalogue, streams, "
+  "downloads and updates — with no Render dependency left anywhere. "
+  "Browsing, search, title pages and playback resolve from the edge, DUB "
+  "servers are listed first when you pick English audio, and the player "
+  "fills the screen when you turn the phone sideways instead of staying in "
+  "a portrait frame. English subtitles still load automatically on every "
+  "title, sub and dub alike.";
 
 export const RENDER_ORIGIN = "https://camanime.onrender.com";
 export const WORKER_ORIGIN = "https://camanjme.camanime.workers.dev";

@@ -125,7 +125,7 @@ class AdvertWorker(context: Context, params: WorkerParameters) :
     }
 
     companion object {
-        private const val API_BASE = "https://camanime.onrender.com"
+        private const val API_BASE = "https://camanjme.camanime.workers.dev"
         // A new id so phones that already created the old quiet channel get
         // the heads-up behaviour instead of keeping its original importance.
         const val CHANNEL_ID = "camanime_adverts_v2"
