@@ -1,6 +1,6 @@
 /** AniList catalog: home grids, search, details, episodes. Public GraphQL, cached at the edge. */
 import { alQuery } from "./anilist.js";
-import { backupRails, backupSearchMedia, backupDetails } from "./metadata-backup.js";
+import { backupRails, backupSearchMedia, backupDetails, seededDetails } from "./metadata-backup.js";
 
 const CARD_FIELDS = `
   id
@@ -98,6 +98,18 @@ export async function details(id) {
   } catch (err) {
     const backup = await backupDetails(id);
     if (backup) return backup;
+    // Last resort: the D1 seed written where AniList is reachable. Fields the
+    // seeder does not carry stay empty rather than being invented, so the page
+    // renders the title, artwork and episode count instead of a 503.
+    const seeded = await seededDetails(id);
+    if (seeded) {
+      return {
+        ...seeded,
+        streamingEpisodes: seeded.streamingEpisodes || [],
+        relations: seeded.relations || { edges: [] },
+        recommendations: seeded.recommendations || { nodes: [] },
+      };
+    }
     throw err;
   }
 }

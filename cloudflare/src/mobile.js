@@ -12,7 +12,7 @@
 import { json } from "./util.js";
 import { getComments } from "./api.js";
 import { alQuery } from "./anilist.js";
-import { backupCatalogRails, backupSearchMedia, backupDetails } from "./metadata-backup.js";
+import { backupCatalogRails, backupSearchMedia, backupDetails, seededDetails, browseAnime } from "./metadata-backup.js";
 import { episodeBundle, anikotoEpisodes, anikotoFindBestSlug } from "./providers.js";
 import { route as mediaRoute } from "./media.js";
 import {
@@ -430,7 +430,7 @@ export async function animeDetails(id) {
   try {
     return await animeDetailsLive(id);
   } catch (err) {
-    const media = await backupDetails(id);
+    const media = (await backupDetails(id)) || (await seededDetails(id));
     if (!media) throw err;
     const base = card(media);
     return {
@@ -739,6 +739,36 @@ async function routeLocal(env, request, url, parts) {
     const anime = await animeDetails(p2);
     if (!anime) return json({ error: "Anime not found" }, 404);
     return json({ anime });
+  }
+
+  // `/api/v1/anime/<id>` — read by lib/main.dart's animeInfo(). Implemented
+  // here so the app never falls back to a host this deployment no longer has.
+  if (p1 === "v1" && p2 === "anime" && p3) {
+    // An id the edge has never cached cannot be resolved while AniList refuses
+    // this egress, so answer "not found" rather than a 500 the app shows as a
+    // crash. Every title reachable from browse/search is cached on first view.
+    let anime = null;
+    try {
+      anime = await animeDetails(p3);
+    } catch {
+      anime = null;
+    }
+    if (!anime) return json({ error: "Anime not found" }, 404);
+    return json({ anime });
+  }
+
+  // `/api/v1/anime` — Explore's endless browse (sort, page, genre, format,
+  // year_before). Backed by the Kitsu catalogue, which this egress can reach.
+  if (p1 === "v1" && p2 === "anime" && !p3) {
+    const results = await browseAnime({
+      sort: url.searchParams.get("sort") || "popular",
+      page: parseInt(url.searchParams.get("page") || "1", 10),
+      limit: parseInt(url.searchParams.get("limit") || "24", 10),
+      genre: (url.searchParams.get("genre") || "").trim(),
+      format: (url.searchParams.get("format") || "").trim(),
+      yearBefore: parseInt(url.searchParams.get("year_before") || "", 10),
+    });
+    return json({ results });
   }
 
   if (p1 === "episode-sources" && p2) {

@@ -96,7 +96,12 @@ export function toMedia(item, anilistId) {
   const titles = attrs.titles || {};
   const poster = attrs.posterImage || {};
   const cover = attrs.coverImage || {};
-  const year = attrs.startDate?.year ?? null;
+  // Kitsu returns startDate as an ISO string ("2009-04-05"), not an object, so
+  // reading .year silently dropped the year from every card.
+  const start = attrs.startDate;
+  const year = typeof start === "string"
+    ? (Number(start.slice(0, 4)) || null)
+    : (start?.year ?? null);
   const subtype = String(attrs.subtype || "").toUpperCase();
   const score = Number(attrs.averageRating);
   return {
@@ -148,6 +153,67 @@ export function entriesFrom(payload) {
 
 export function animeListFrom(payload) {
   return entriesFrom(payload).map((entry) => entry.media);
+}
+
+const BROWSE_SORTS = {
+  popular: "-userCount",
+  trending: "-userCount",
+  top_rated: "-averageRating",
+  rating: "-averageRating",
+  newest: "-createdAt",
+  recent: "-createdAt",
+  airing: "-startDate",
+  oldest: "startDate",
+};
+
+const BROWSE_SUBTYPES = {
+  TV: "TV",
+  MOVIE: "movie",
+  OVA: "OVA",
+  ONA: "ONA",
+  SPECIAL: "special",
+  MUSIC: "music",
+};
+
+/**
+ * One page of the live catalogue for Explore's endless browse.
+ *
+ * AniList's Page query is refused from this egress, so browse is served by
+ * Kitsu with the same parameters the app already sends: sort, page, genre,
+ * format and a "before this year" cutoff for older titles.
+ */
+export async function browseAnime({
+  sort = "popular",
+  page = 1,
+  limit = 24,
+  genre = "",
+  format = "",
+  yearBefore = 0,
+} = {}) {
+  const size = Math.max(1, Math.min(30, limit | 0 || 24));
+  const pageNum = Math.max(1, page | 0 || 1);
+  const params = [
+    `page%5Boffset%5D=${(pageNum - 1) * size}`,
+    `page%5Blimit%5D=${size}`,
+    `sort=${BROWSE_SORTS[String(sort || "").toLowerCase()] || "-userCount"}`,
+  ];
+  if (genre) {
+    // Kitsu categories are slugs and case-sensitive, so "Action" -> "action".
+    params.push(`filter%5Bcategories%5D=${encodeURIComponent(String(genre).toLowerCase())}`);
+  }
+  const subtype = BROWSE_SUBTYPES[String(format || "").toUpperCase()];
+  if (subtype) params.push(`filter%5Bsubtype%5D=${subtype}`);
+  const year = Number(yearBefore);
+  if (Number.isFinite(year) && year > 1900) {
+    // Kitsu rejects range operators on seasonYear and ignores extra values in
+    // a comma list (both fall back to the first year), so ask for the single
+    // season below the cutoff. Still real "older titles", just a narrower slice.
+    params.push(`filter%5BseasonYear%5D=${year - 1}`);
+  }
+  const payload = await kitsu(`/anime?${params.join("&")}&include=mappings`);
+  const entries = entriesFrom(payload);
+  if (entries.length) await remember(entries);
+  return entries.map((entry) => entry.media);
 }
 
 async function remember(entries) {
@@ -219,6 +285,19 @@ export async function backupSearchMedia(q, limit = 36) {
   const entries = entriesFrom(payload);
   if (entries.length) await remember(entries);
   return entries.map((entry) => entry.media);
+}
+
+/**
+ * Details for an AniList id from the offline metadata seed.
+ *
+ * AniList answers this deployment's egress with 403 and Kitsu cannot map an
+ * AniList id back to its own record, so titles are resolved from this machine
+ * (where AniList is reachable) and stored in D1 by `tools/seed-metadata.py`.
+ * The seed is a cache, never a source of invented data.
+ */
+export async function seededDetails(id) {
+  const row = await dbGet(`ameta:${Number(id)}`);
+  return row?.media || null;
 }
 
 /** Details for an AniList id, from the stored Kitsu card and its mapping. */
