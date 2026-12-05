@@ -142,9 +142,13 @@ export async function alQuery(query, variables = {}, options = {}) {
  * catalogue page down. The origin runs on a different network, so the same
  * GraphQL body is relayed there and the result is stored like a native fetch.
  */
-const ORIGIN = "https://camanime.onrender.com";
+// Render is retired. AniList refuses this worker's egress, so the relay used to
+// run through camanime.onrender.com; with that host gone the function is a
+// no-op and callers fall through to the Kitsu/D1 backup immediately.
+const ORIGIN = "";
 
 async function viaOrigin(body) {
+  if (!ORIGIN) return null;
   // One bounded attempt. The Render origin is an optional relay, not a
   // dependency: a suspended instance must not hold a catalogue page for half a
   // minute before the Render-independent Kitsu backup gets its turn.

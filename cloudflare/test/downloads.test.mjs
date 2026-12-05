@@ -65,13 +65,14 @@ test("supported builds and headerless web requests are not gated", async () => {
   assert.equal(version.status, 200, "the version check must stay reachable");
 });
 
-test("/get/android falls back to the Render origin when the asset is missing", async () => {
+test("/get/android reports the outage when R2 and the asset bundle are both missing", async () => {
   const env = { ASSETS: { fetch: async () => new Response(null, { status: 404 }) } };
   const res = await worker.fetch(
     new Request("https://cam.example/get/android"),
     env,
     ctx()
   );
-  assert.equal(res.status, 302);
-  assert.equal(res.headers.get("location"), "https://camanime.onrender.com/get/android");
+  // Render is retired, so there is no upstream to bounce to: with R2 and the
+  // asset bundle both missing, the handler must report the outage instead.
+  assert.equal(res.status, 503);
 });

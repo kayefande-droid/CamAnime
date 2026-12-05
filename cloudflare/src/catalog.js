@@ -104,20 +104,38 @@ export async function details(id) {
 
 /** Watch page context: anime + episode list + current episode. */
 export async function watchContext(id, epNum) {
-  const data = await alQuery(
-    `query($id:Int){Media(id:$id,type:ANIME){id title{romaji english}
-      episodes
-      coverImage{large}
-      streamingEpisodes { title thumbnail url site }
-    }}`,
-    { id }
-  );
-  const m = data.data.Media;
-  const eps = (m.streamingEpisodes || []).map((se, i) => ({
-    n: i + 1, title: se.title, url: se.url, site: se.site, thumbnail: se.thumbnail,
-  }));
-  const ep = eps[Math.max(0, Math.min((epNum | 0) - 1, eps.length - 1))] || null;
-  return { anime: m, episodes: eps, current: ep, epNum };
+  try {
+    const data = await alQuery(
+      `query($id:Int){Media(id:$id,type:ANIME){id title{romaji english}
+        episodes
+        coverImage{large}
+        streamingEpisodes { title thumbnail url site }
+      }}`,
+      { id }
+    );
+    const m = data.data.Media;
+    const eps = (m.streamingEpisodes || []).map((se, i) => ({
+      n: i + 1, title: se.title, url: se.url, site: se.site, thumbnail: se.thumbnail,
+    }));
+    const ep = eps[Math.max(0, Math.min((epNum | 0) - 1, eps.length - 1))] || null;
+    return { anime: m, episodes: eps, current: ep, epNum };
+  } catch (err) {
+    // AniList blocks this deployment's egress and Render is retired, so the
+    // watch page must still render from the metadata backup. Episode rails come
+    // from the provider count when the source does not publish per-episode rows.
+    const anime = await details(id);
+    if (!anime) throw err;
+    const total = Math.max(1, Number(anime.episodes) || 1);
+    const eps = Array.from({ length: total }, (_, i) => ({
+      n: i + 1,
+      title: `Episode ${i + 1}`,
+      url: "",
+      site: "",
+      thumbnail: "",
+    }));
+    const current = eps[Math.max(0, Math.min((epNum | 0) - 1, eps.length - 1))] || null;
+    return { anime, episodes: eps, current, epNum, metadata_source: "backup" };
+  }
 }
 
 /**

@@ -518,7 +518,10 @@ async function serveApk(request, env) {
       // fall through to the origin fallback below
     }
   }
-  return Response.redirect("https://camanime.onrender.com/get/android", 302);
+  // Render is retired: there is no upstream installer to redirect to. R2 and
+  // the asset bundle above are the only sources, so an outage is reported
+  // honestly instead of bouncing the visitor to a dead host.
+  return json({ error: "The Android installer is temporarily unavailable." }, 503);
 }
 
 const ORIGIN = "https://camanime.onrender.com";
