@@ -19,6 +19,8 @@ const UA = "CamAnime/2.18 (+https://camanjme.camanime.workers.dev)";
 const MEMO = new Map();
 const MEMO_TTL = 10 * 60 * 1000;
 const KEEP_SECONDS = 30 * 24 * 60 * 60;
+/** Kitsu rejects page[limit] above 20 with a 400 rather than capping it. */
+const PAGE_MAX = 20;
 
 async function kitsu(path) {
   const memo = MEMO.get(path);
@@ -190,7 +192,7 @@ export async function browseAnime({
   format = "",
   yearBefore = 0,
 } = {}) {
-  const size = Math.max(1, Math.min(30, limit | 0 || 24));
+  const size = Math.max(1, Math.min(PAGE_MAX, limit | 0 || 24));
   const pageNum = Math.max(1, page | 0 || 1);
   const params = [
     `page%5Boffset%5D=${(pageNum - 1) * size}`,
@@ -226,7 +228,7 @@ async function remember(entries) {
 }
 
 async function loadRail(params, limit) {
-  const size = Math.max(1, Math.min(50, limit | 0 || 24));
+  const size = Math.max(1, Math.min(PAGE_MAX, limit | 0 || 24));
   const payload = await kitsu(`/anime?${params}&include=mappings&page%5Blimit%5D=${size}`);
   const entries = entriesFrom(payload);
   if (entries.length) await remember(entries);
@@ -278,7 +280,8 @@ export async function backupCatalogRails() {
 export async function backupSearchMedia(q, limit = 36) {
   const text = String(q || "").trim();
   if (!text) return [];
-  const size = Math.max(1, Math.min(50, limit | 0 || 36));
+  // A larger request is a 400 from Kitsu, which used to empty every search.
+  const size = Math.max(1, Math.min(PAGE_MAX, limit | 0 || PAGE_MAX));
   const payload = await kitsu(
     `/anime?filter%5Btext%5D=${encodeURIComponent(text)}&include=mappings&page%5Blimit%5D=${size}`,
   );
@@ -300,17 +303,66 @@ export async function seededDetails(id) {
   return row?.media || null;
 }
 
+/**
+ * One anime's episode index from Kitsu.
+ *
+ * The anime record carries no per-episode data, and an airing show has no
+ * episodeCount, which left new and ongoing titles with an empty episode guide.
+ * Kitsu keeps the aired episodes on `/anime/<id>/episodes`, so that is where
+ * the list comes from. Episodes dated in the future are skipped so a scheduled
+ * release is never listed as watchable.
+ */
+async function kitsuEpisodes(kitsuId, want) {
+  const size = 20;
+  const pages = Math.max(1, Math.min(5, Math.ceil((want || 24) / size)));
+  const now = Math.floor(Date.now() / 1000);
+  const out = [];
+  for (let page = 1; page <= pages; page++) {
+    const payload = await kitsu(
+      `/anime/${kitsuId}/episodes?page%5Blimit%5D=${size}&page%5Boffset%5D=${(page - 1) * size}&sort=number`,
+    );
+    const rows = payload?.data || [];
+    for (const row of rows) {
+      const attrs = row?.attributes || {};
+      const airtime = Date.parse(attrs.airdate || "");
+      if (Number.isFinite(airtime) && airtime / 1000 > now) continue;
+      out.push({
+        n: Number(attrs.number) || out.length + 1,
+        title: attrs.canonicalTitle || attrs.titles?.en || "",
+        thumbnail: attrs.thumbnail?.original || attrs.thumbnail?.large || "",
+      });
+    }
+    const count = Number(payload?.meta?.count) || 0;
+    if (!rows.length || out.length >= count) break;
+  }
+  return out;
+}
+
+/** Fill the episode guide from the Kitsu index when the card carries none. */
+async function withEpisodes(media, kitsuId) {
+  if (!kitsuId || (media.streamingEpisodes || []).length) return media;
+  const eps = await kitsuEpisodes(kitsuId, Math.max(Number(media.episodes) || 0, 24));
+  if (!eps.length) return media;
+  return {
+    ...media,
+    // The page renders one entry per streamingEpisodes entry, so the index
+    // length is what makes the episode grid appear at all.
+    streamingEpisodes: eps.map((ep) => ({
+      title: ep.title || `Episode ${ep.n}`,
+      thumbnail: ep.thumbnail,
+      url: "",
+      site: "kitsu",
+    })),
+    episodes: Math.max(Number(media.episodes) || 0, eps.length),
+  };
+}
+
 /** Details for an AniList id, from the stored Kitsu card and its mapping. */
 export async function backupDetails(id) {
   const row = await dbGet(`kcard:${id}`);
   if (!row?.media) return null;
-  if (row.kitsuId) {
-    const payload = await kitsu(`/anime/${row.kitsuId}?include=mappings`);
-    if (payload?.data) {
-      const media = toMedia(payload.data, Number(id));
-      await remember([{ anilistId: Number(id), kitsuId: String(row.kitsuId), media }]);
-      return media;
-    }
-  }
-  return row.media;
+  // The card already carries the whole anime record — refetching it only added
+  // a second round trip to every title page. The episode index is the one thing
+  // the card cannot hold (it changes weekly), so that is the only extra call.
+  return withEpisodes(row.media, row.kitsuId);
 }

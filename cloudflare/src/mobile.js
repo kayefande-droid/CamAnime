@@ -440,7 +440,15 @@ export async function animeDetails(id) {
       synonyms: [],
       seasons: [],
       next_airing: null,
-      streaming_metadata: [],
+      // backupDetails fills this from Kitsu's episode index; an empty list here
+      // used to drop the whole episode guide for every block-served title.
+      streaming_metadata: (media.streamingEpisodes || []).map((se, i) => ({
+        episode: i + 1,
+        title: se.title || `Episode ${i + 1}`,
+        image: se.thumbnail || "",
+        site: se.site || "",
+        url: se.url || "",
+      })),
       metadata_source: "kitsu",
     };
   }

@@ -564,20 +564,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 onTap: _clearHistory,
               ),
             ]),
-            _group('Websites', [
-              _tile(
-                icon: Icons.public_rounded,
-                title: 'CamAnime on Render',
-                subtitle: 'Primary site · catalogue, downloads, developer API',
-                trailing: const Icon(Icons.open_in_new_rounded,
-                    color: CamColors.inkDim, size: 18),
-                onTap: () => _openSite('https://camanjme.camanime.workers.dev'),
-              ),
-              const Divider(height: 1),
+            _group('Website', [
               _tile(
                 icon: Icons.cloud_rounded,
-                title: 'CamAnime on Cloudflare',
-                subtitle: 'Mirror site · same catalogue and API',
+                title: 'CamAnime',
+                subtitle: 'Catalogue, downloads, developer API — on Cloudflare',
                 trailing: const Icon(Icons.open_in_new_rounded,
                     color: CamColors.inkDim, size: 18),
                 onTap: () => _openSite('https://camanjme.camanime.workers.dev'),

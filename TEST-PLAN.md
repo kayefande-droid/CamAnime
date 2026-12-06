@@ -1,146 +1,54 @@
-# Test plan — CamAnime
+# CamAnime test plan
 
-Stage 8 of the Convio pipeline. What is proved, on which browser, and how.
-Billing is absent by decision, so there is no checkout journey to test.
+Scope: the Cloudflare Worker (`cloudflare/`) that serves the website and the mobile
+API, and the Flutter app (`mobile/camanime_app/`). Render is retired, so every
+path here must work with Cloudflare plus D1/R2 alone.
 
-## Where the tests run
+## 1. Automated checks
 
-| Layer | Target | Why |
+| Check | Command | Gate |
 | --- | --- | --- |
-| Unit / integration (pytest, node --test) | local process, throwaway SQLite | fast, repeatable, no production state |
-| End-to-end (Playwright) | local Flask on `127.0.0.1:3000` with its own `CAMANIME_DB` | same `app.py`, templates and `/static` tree Render runs; sign-ups must never touch production |
-| Read-only page checks, Lighthouse, sloplint | live Render **and** the Cloudflare mirror | the two hosts are the product |
-| Console and failed-request checks | both live hosts, every key page | a 404 poster or a failed XHR is a bug even when the page looks right |
+| Worker unit/integration tests | `cd cloudflare && node --test test/*.test.mjs` | 0 failures |
+| Flutter widget tests | `cd mobile/camanime_app && flutter test` | 0 failures |
+| Flutter static analysis | `cd mobile/camanime_app && flutter analyze --no-pub` | no issues |
+| Dependency audit | `cd cloudflare && npm audit --omit=dev` | 0 vulnerabilities |
 
-Local server env (`tests/e2e/start-server.mjs`): `CAMANIME_DB=.e2e/e2e.db`,
-`CAMANIME_SECRET=e2e-only`, `CAMANIME_COOKIE_SECURE=0` (cookies are `Secure` in
-production, so plain-HTTP localhost would silently drop the session),
-`CAMANIME_ADMIN_EMAIL` / `CAMANIME_ADMIN_PASSWORD` set to a throwaway owner.
+## 2. Live route matrix
 
-## Roles
+Every route below is requested against `https://camanjme.camanime.workers.dev`
+and must answer `200`:
 
-- **Guest** — browse, search, details, watch, comment, rate, download.
-- **Member** — everything a guest can do, plus history/resume, watchlist, settings.
-- **Owner** — the single admin at `ADMIN_PATH` (`/owner-console` unless overridden) and `/api/admin/*`.
+- pages: `/`, `/browse`, `/search?q=titan`, `/watch/<id>/1`, `/download`, `/developers`
+- API: `/api/version`, `/api/v1/anime`, `/api/v1/anime/<id>`, `/api/v1/search?q=<term>`,
+  `/api/episode-sources/<id>/1?audio=sub`
+- discovery: `/sitemap.xml`, `/robots.txt`, `/get/android`
 
-## Journeys
+Catalogue correctness checks on top of the status codes:
 
-Each journey lists the happy path, the edge cases, and what "correct" means.
+- search and browse return cards carrying real AniList ids (links resolve);
+- a watch page lists an episode guide for a finished title **and** for a
+  new/ongoing title;
+- the first server of `/api/episode-sources` resolves through `/api/proxy/hls`
+  to a valid `#EXTM3U` playlist with proxied segment URLs.
 
-### J1 Browse the catalogue (guest)
-Home loads, the hero and at least one catalogue row render, a poster card opens
-the details page.
-*Edge:* JS disabled — cards are still in the HTML; a provider outage — the
-fallback lists or the labelled error state render instead of a blank grid.
-*Correct:* no horizontal overflow, no console error, every card links to a real id.
+## 3. Metadata resilience
 
-### J2 Search (guest)
-`/search?q=<title>` returns matching cards; the query survives a reload.
-*Edge:* nonsense query (`zzzqqq123`) shows the empty state, not an error; a very
-long query is capped at 100 characters rather than 500-ing.
-*Correct:* results page is shareable, the term is echoed, back button works.
+AniList refuses this Worker's egress with `403`. The fallback chain must still
+produce a usable page: AniList → edge cache → D1 cache → Kitsu → D1 seed.
 
-### J3 Details page (guest)
-`/anime/<id>` shows title, synopsis, poster and the episode rail; "watch" opens
-episode 1.
-*Edge:* unknown id → the 404 page, not a stack trace.
-*Correct:* poster has non-zero natural size, rail lists episodes in order.
+- search for a term never seen before returns results (Kitsu backup);
+- an ongoing title shows the episodes that have aired;
+- no page returns `503` while a backup source is healthy.
 
-### J4 Play an episode (guest)
-`/watch/<id>/<ep>` loads, `/api/episode-sources/<id>/<ep>` resolves at least one
-source, pressing play advances `currentTime`.
-*Edge:* a source that 403s → the player shows its error strip and offers the next
-server; the trailer/audio notice appears only when it applies.
-*Correct:* the video element becomes visible, duration is finite, no autoplay
-with sound.
+## 4. Performance budget
 
-### J5 Post a comment (guest)
-Name + text post to `/api/community/comment`; the comment appears without a reload
-and survives a reload; a like increments once.
-*Edge:* empty text rejected with a visible message; text over 600 chars is cut,
-not stored whole; a sticker outside the allowlist is rejected server-side.
-*Correct:* the stored sticker is one the client sent from the allowlist, and it is
-escaped in the DOM (no `onerror=` injection).
+Measured with `curl -w '%{time_total}'` on a cold query string:
 
-### J6 Rate an episode (guest)
-Clicking a score posts to `/api/community/rate` and the average updates.
-*Edge:* a second click from the same client does not double-count the same rater.
+- HTML pages: under 2 s
+- JSON APIs: under 1 s
 
-### J7 Download the APK (guest)
-`/download` shows the version and build that `/healthz` reports (the test reads
-the endpoint, so it cannot go stale again); the download control resolves to the
-APK and `/get/android` redirects to it.
-*Edge:* Render and the mirror serve byte-identical APKs of the same length.
+## 5. Out of scope
 
-### J8 Sign up and sign in (member)
-`/login?mode=signup` creates an account, `/api/auth/me` returns it, the header
-shows the account, sign-out clears the session.
-*Edge:* wrong password → inline error, no session; duplicate email → clear
-message; password under 6 characters → the field's own validation; a signed-out
-visit to `/settings` redirects to login with `next=`.
-
-### J9 Resume watching (member)
-The watch page posts progress to `/api/history`; reloading the same episode shows
-the resume note and seeks to the saved point; `/api/history/remove` clears it.
-*Edge:* a signed-out POST returns 401 (never 200 with no owner); a second account
-cannot read or delete the first account's rows.
-
-### J10 Permission boundaries
-- Guest on `ADMIN_PATH` → redirect to login; `/api/admin/users` → 401.
-- Member (not owner) on `ADMIN_PATH` → redirect, `/api/admin/*` → 403.
-- Owner on `ADMIN_PATH` → 200, the dashboard renders with its regions in a
-  loading/empty/full state.
-- The SSRF guard: `/api/proxy/hls?url=http://10.0.0.5/x.m3u8` → 400 on both hosts.
-
-### J11 Error and failure states
-404 page for unknown routes and ids; the API returns JSON errors, not HTML;
-expired/forged session cookie behaves as signed-out; the offline player error
-strip shows a retry.
-
-## Cross-cutting
-
-1. **Accessibility** — `@axe-core/playwright` on `/`, `/search`, `/anime/<id>`,
-   `/watch/<id>/<ep>`, `/download`, `/login`, `/settings`, `ADMIN_PATH`.
-   Fail on `serious` and `critical` only; record the rest. Keyboard pass: Tab
-   reaches every control, focus is visible, Esc closes the schedule drawer, no
-   focus traps, every input has a label.
-2. **Responsive** — 360, 390, 768, 1024, 1440, 1920 on every key page: no
-   horizontal scroll (`scrollWidth <= clientWidth`), no element wider than the
-   viewport, tap targets ≥ 44 px on the two smallest widths.
-3. **Performance** — Lighthouse mobile on the live Render home, details and watch
-   pages. Target LCP < 2.5 s, CLS < 0.1, TBT < 200 ms, accessibility ≥ 95.
-4. **Links** — crawl both hosts for broken internal links and assets.
-5. **Generated-design lint** — hallmark `sloplint` on the live pages; fix Floor
-   failures, keep Reflex findings only with a written reason.
-6. **Cross-browser** — Chromium, Firefox and WebKit. Chromium runs through the
-   installed Chrome (`channel: "chrome"`).
-
-## Known constraints for this run
-
-- The machine's system disk is full (0 free of 238 GB outside this repo), so
-  Playwright cannot download its Firefox and WebKit builds. Chromium-family is
-  covered through the installed Chrome; Firefox and WebKit are recorded as not
-  run rather than claimed.
-- Production sign-ups are not used: member journeys run against the local server.
-  The live hosts are exercised read-only plus the failure probes.
-- `/owner-console` on both live hosts needs the real owner's password, which is
-  not available here, so the owner journeys run locally with a throwaway owner.
-
-## How to re-run
-
-```bash
-# unit + integration
-PYTHONIOENCODING=utf-8 ./.venv/Scripts/python.exe -m pytest tests -q
-npm --prefix cloudflare test
-
-# end-to-end, accessibility, responsive
-npx playwright test --project=chromium
-npx playwright test --project=chromium tests/e2e/a11y.spec.mjs
-npx playwright test --project=chromium tests/e2e/responsive.spec.mjs
-
-# quality gates
-node scripts/lint-css.mjs
-node scripts/check-parity.mjs
-npx lighthouse https://camanime.onrender.com/ --preset=desktop --quiet
-npx linkinator https://camanime.onrender.com --recurse --skip "mailto|google|firebase"
-```
+- Physical-device and emulator runs of the APK (no device attached here).
+- Paid scanners (gitleaks, semgrep, osv-scanner) — not installed on this machine;
+  see `SECURITY-REVIEW.md` for the manual substitute.

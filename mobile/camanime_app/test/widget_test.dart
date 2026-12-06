@@ -29,9 +29,12 @@ void main() {
     await tester.pump();
 
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('CamAnime'), findsOneWidget);
-    expect(find.text('Episode 1'), findsOneWidget);
-    expect(find.text('My Library'), findsOneWidget);
+    // The masthead is the brand artwork, not a text node, so assert the asset
+    // by key and check the surrounding chrome that must always be present.
+    expect(find.byKey(const ValueKey('camanime-brand-logo')), findsOneWidget);
+    expect(find.text('CATALOGUE'), findsOneWidget); // eyebrow copy is uppercased
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Library'), findsOneWidget);
     expect(find.text('Downloading'), findsNothing);
     expect(find.text('Nothing saved yet'), findsNothing);
   });
