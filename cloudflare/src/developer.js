@@ -206,7 +206,7 @@ export async function stream(env, request, url, animeId, epRaw) {
       url: absolute(s.stream_url),
     })),
     usage: { calls_today: calls, daily_limit: DAILY_LIMIT },
-    attribution: "Powered by CamAnime — https://camanime.onrender.com",
+    attribution: "Powered by CamAnime — https://camanjme.camanime.workers.dev",
     docs: url.origin + "/developers",
   }, 200, headers);
 }

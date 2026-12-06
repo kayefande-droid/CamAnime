@@ -1,7 +1,7 @@
 // CamAnime-independent Cloudflare Worker configuration (worker name: camanjme).
 // Deployed from this folder via `npx wrangler deploy` (or Workers Builds, root /cloudflare, main).
 // Bindings: DB = Cloudflare D1 (own database), FILES = R2 bucket (own storage),
-// ASSETS = the repository's real static assets (same CSS/JS/icons as Render).
+// ASSETS = the repository's real static assets (same CSS/JS/icons as the original site).
 // Secrets/vars are documented in README.md.
 {
   "$schema": "https://raw.githubusercontent.com/cloudflare/workers-sdk/main/packages/wrangler/config-schema.json",
@@ -36,8 +36,9 @@
     // Alerting. ALERT_WEBHOOK is an incoming webhook that accepts
     // {"text": ...} (Slack, Discord, custom). Set it as a secret with
     // `wrangler secret put ALERT_WEBHOOK`; unset means no alerts are sent.
-    // UPTIME_TARGETS overrides the two /healthz URLs the 5-minute cron polls.
-    "UPTIME_TARGETS": "https://camanime.onrender.com/healthz,https://camanjme.camanime.workers.dev/healthz",
+    // UPTIME_TARGETS overrides the /healthz URL the 5-minute cron polls.
+    // Render is retired, so this worker is the only deployment to watch.
+    "UPTIME_TARGETS": "https://camanjme.camanime.workers.dev/healthz",
     // Canonical public origin, e.g. "https://camanime.com". Leave empty while
     // the worker answers on its workers.dev hostname; set it once the custom
     // domain (and its Worker route) exists and www will 301 to this host.
@@ -63,8 +64,7 @@
   // "Please enable R2 through the Cloudflare Dashboard", and a Wrangler deploy
   // with an R2 binding fails while the bucket does not exist. Every FILES use
   // in src/ is already guarded (`if (env.FILES)`), so the worker runs without
-  // it: downloads fall back to the static asset bundle and then to the Render
-  // 302. Re-enable this binding after activating R2 and creating the bucket.
+  // it: downloads fall back to the static asset bundle. Re-enable this binding after activating R2 and creating the bucket.
   //
   "r2_buckets": [
     {

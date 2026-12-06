@@ -143,7 +143,7 @@ export async function alQuery(query, variables = {}, options = {}) {
  * GraphQL body is relayed there and the result is stored like a native fetch.
  */
 // Render is retired. AniList refuses this worker's egress, so the relay used to
-// run through camanime.onrender.com; with that host gone the function is a
+// run through the retired Render host; with that host gone the function is a
 // no-op and callers fall through to the Kitsu/D1 backup immediately.
 const ORIGIN = "";
 
@@ -158,7 +158,7 @@ async function viaOrigin(body) {
       headers: {
         "content-type": "application/json",
         accept: "application/json",
-        "user-agent": "CamAnime/2.13.0 (+https://camanime.onrender.com)",
+        "user-agent": "CamAnime/2.18.0 (+https://camanjme.camanime.workers.dev)",
       },
       body,
       signal: AbortSignal.timeout(8000),
@@ -199,7 +199,7 @@ async function alQueryLive(query, variables = {}, options = {}) {
             // AniList sits behind its own edge and rejects requests with no
             // identifying agent (the Worker default is blocked), so every
             // catalogue page 500s from Cloudflare even though it works locally.
-            "user-agent": "CamAnime/2.13.0 (+https://camanime.onrender.com)",
+            "user-agent": "CamAnime/2.18.0 (+https://camanjme.camanime.workers.dev)",
           },
           body,
         });

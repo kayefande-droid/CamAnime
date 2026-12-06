@@ -291,7 +291,7 @@ ${siteFooter}
   var epNum = ${Number(epNum) || 1};
   var audio = ${JSON.stringify(audio)};
   var episodeTitle = ${JSON.stringify(name + " — " + epTitle)};
-  var origin = "https://camanime.onrender.com";
+  var origin = location.origin;
   var $ = function (id) { return document.getElementById(id); };
   var player = $("caPlayer"), video = $("nativeVideo"), frame = $("embedIframe");
   var errBox = $("playerError"), badge = $("playbackBadge"), status = $("activeServerStatus");

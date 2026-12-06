@@ -73,10 +73,9 @@ export function withSecurityHeaders(response) {
 }
 
 const UPTIME_CRON = "*/5 * * * *";
-// Both deployments, so a dead origin or a dead mirror both raise something.
+// Render is retired, so this worker is the only deployment left to watch.
 // UPTIME_TARGETS overrides this list without a redeploy of the code.
 const DEFAULT_HEALTH_TARGETS = [
-  "https://camanime.onrender.com/healthz",
   "https://camanjme.camanime.workers.dev/healthz",
 ];
 const _alertSent = new Map();
@@ -391,9 +390,9 @@ async function handle(request, env, ctx) {
     }
 
     // The origin's own pages. Serving them from here is what makes this host an
-    // exact duplicate of camanime.onrender.com (same markup, CSS, JS, motion and
-    // account flows) instead of an approximation that drifts. The native pages
-    // below stay as the fallback when the origin cannot be reached.
+    // same site as before (same markup, CSS, JS, motion and account flows)
+    // instead of an approximation that drifts. Mirroring is off by default and
+    // the native pages below are the only renderer.
     if (env.MIRROR_ORIGIN) {
       const mirrored = await mirror(request, env, url, ctx);
       if (mirrored) return mirrored;
@@ -524,7 +523,7 @@ async function serveApk(request, env) {
   return json({ error: "The Android installer is temporarily unavailable." }, 503);
 }
 
-const ORIGIN = "https://camanime.onrender.com";
+const ORIGIN = "";
 
 /**
  * Last-resort copy of a page from the Render origin.
@@ -536,6 +535,8 @@ const ORIGIN = "https://camanime.onrender.com";
  * every page it can build itself.
  */
 async function originFallback(url) {
+  // Render is retired: there is no origin left to fall back to.
+  if (!ORIGIN) return null;
   try {
     const res = await fetch(new URL(url.pathname + url.search, ORIGIN), {
       headers: { accept: "text/html", "user-agent": "CamAnime-Edge/2.13.0" },

@@ -554,6 +554,8 @@ export function parseGateSources(html) {
  *  mirrors; they advertise video/mp4 and only fail once played. A one-byte
  *  range answers the total cheaply, and Cloudflare egress is sometimes refused,
  *  so an unknown answer is retried through the Render origin. */
+const RENDER_ORIGIN = "";
+
 async function mediaTotalSize(url) {
   try {
     const res = await fetch(url, {
@@ -572,9 +574,9 @@ async function mediaTotalSize(url) {
   try {
     // A size probe is optional metadata: its failures must not trip the
     // origin circuit breaker, or a slow probe would hide AnimeHeaven entirely.
-    if (!originUp()) return null;
+    if (!RENDER_ORIGIN || !originUp()) return null;
     const res = await fetch(
-      `https://camanime.onrender.com/api/media/size?u=${encodeURIComponent(url)}`,
+      `${RENDER_ORIGIN}/api/media/size?u=${encodeURIComponent(url)}`,
       { signal: AbortSignal.timeout(4000) },
     );
     if (!res.ok) return null;
@@ -604,10 +606,10 @@ function originUrlOf(streamUrl) {
 }
 
 async function heavenSourcesFromRender(animeId, episode) {
-  if (!animeId || !originUp()) return [];
+  if (!RENDER_ORIGIN || !animeId || !originUp()) return [];
   try {
     const res = await fetch(
-      `https://camanime.onrender.com/api/episode-sources/${animeId}/${episode}?audio=sub`,
+      `${RENDER_ORIGIN}/api/episode-sources/${animeId}/${episode}?audio=sub`,
       { headers: { "user-agent": UA }, signal: AbortSignal.timeout(3000) }
     );
     noteOrigin(true);
@@ -635,6 +637,7 @@ async function heavenSourcesFromRender(animeId, episode) {
 /** Rewrite an origin proxy link so it is served by this worker, not Render. */
 function localProxyPath(u) {
   const s = String(u || "");
+  if (!RENDER_ORIGIN) return s;
   return s.startsWith("https://camanime.onrender.com/api/")
     ? s.slice("https://camanime.onrender.com".length)
     : s;
@@ -651,10 +654,10 @@ function localProxyPath(u) {
  * Cloudflare rather than sending the visitor to Render.
  */
 async function renderMirrorBundle(animeId, episode, audioPref) {
-  if (!animeId || !originUp()) return { servers: [], downloads: [] };
+  if (!RENDER_ORIGIN || !animeId || !originUp()) return { servers: [], downloads: [] };
   try {
     const res = await fetch(
-      `https://camanime.onrender.com/api/episode-sources/${animeId}/${episode}?audio=${audioPref}`,
+      `${RENDER_ORIGIN}/api/episode-sources/${animeId}/${episode}?audio=${audioPref}`,
       { headers: { "user-agent": UA }, signal: AbortSignal.timeout(3000) }
     );
     noteOrigin(true);

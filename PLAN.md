@@ -1,53 +1,42 @@
-# CamAnime anime-theme pass — build plan
+# PLAN — CamAnime on Cloudflare only
 
-Existing repo, existing stack: Flask + Jinja + shared CSS on Render, Cloudflare Worker rendering the same stylesheet and a D1/R2 catalogue on the mirror. No scaffold, no migration, no new dependency. Everything below is a change to `templates/`, `static/css/` and `cloudflare/src/pages.js`, shipped to both hosts.
+Goal: the website and the Flutter app run entirely on Cloudflare (Worker + D1 + R2), every
+anime streams because the Worker proxies the provider playlists, and the app streams and
+downloads against that same host. Render is retired.
 
-## Milestone 0 — baseline (before any styling)
+Stack (already in place, not a rebuild):
 
-- [ ] Photograph home, details, watch, browse, download, developers, login at 390 and 1440 on both hosts. Verify: seven folders of screenshots, kept out of the diff (`.local-shots/`).
-- [ ] Record current test state: `pytest tests` and `npm --prefix cloudflare test`. Verify: both green before I touch anything (205 / 85 known).
+- App: Flutter (`mobile/camanime_app`), Dart 3, Material 3, `video_player`, `dio`, `workmanager`.
+- Backend: Cloudflare Worker (`cloudflare/src/*.js`), D1 metadata cache, R2 for APK and media.
+- Host: `https://camanjme.camanime.workers.dev` (single base URL, no fallback host).
+- Tests: `node --test cloudflare/test/*.test.mjs` (109 tests), `flutter analyze`.
 
-## Milestone 1 — anime design system (shared CSS only, no markup change)
+## Milestones
 
-- [ ] Add the new tokens in one `:root` block in `redesign.css`: ink rule, cut angle, sakura rim, chrome badge gradient, speed-line pattern, display tracking. Verify: no new literal colour outside `:root` (`node scripts/lint-css.mjs` must not go up from its current count).
-- [ ] Build the components the pages will reuse: `.poster-frame` (diagonal cut corner), `.poster-card` hover lift/tilt with sakura rim, `.section-head` with speed-line rule, `.badge-rating` chrome pill, `.rail` scroll snapping. Verify: a scratch page renders each component; hover, focus-visible, active states present.
-- [ ] Every new effect gets a `prefers-reduced-motion` fallback and animates transform/opacity only. Verify: grep the new rules for `transition: all` (must be none) and load with reduced motion emulated.
+### M1 — Host and streaming (done)
 
-## Milestone 2 — navigation for every width
+- [x] Worker serves site, catalogue, episode sources and the HLS/segment proxy. Verify: `/`, `/browse`, `/watch/:id/:ep`, `/api/episode-sources/...` return 200 and the proxied master playlist returns `#EXTM3U` with segment children.
+- [x] D1 holds the seeded `ameta:<id>` cache. Verify: `/api/v1/anime/16498` returns metadata; unknown ids 404 by design.
+- [x] Provider fallbacks kept: streamer, iframe and direct sources all remain in the bundle. Verify: episode source list still contains every server id.
 
-- [ ] Below 900px: tabs, search, watchlist and theme live in the hamburger drawer; the search row keeps the search button; the theme gear no longer sits on its own row. Verify: screenshots at 360, 390, 430, 768.
-- [ ] At and above 900px: the tab row stays visible, no overflow, active item marked. Verify: screenshots at 900, 1024, 1280, 1440, 1920.
-- [ ] Drawer behaviour: opens/closes, Escape closes, focus returns to the toggle, links are ≥44px tall. Verify: Playwright taps each width; horizontal overflow zero at every width.
+### M2 — App pointed at Cloudflare (done)
 
-## Milestone 3 — home page
+- [x] `Api.baseUrl` defaults to the Worker; settings, version gate, notifications and the Kotlin advert worker use the same host. Verify: `grep -r "workers.dev" mobile/camanime_app/lib` and no `onrender.com`.
+- [x] Fullscreen/orientation letterbox fixed, dub selection honours provider audio. Verify: `didChangeMetrics` path sets immersive on landscape.
 
-- [ ] Hero: anime framing (angled bottom edge, ink rule, chrome rating), the same three actions, dots readable on a bright poster. Verify: 390 and 1440 screenshots, both hosts; rotation still 7500ms/700ms.
-- [ ] Poster rails and section headers restyled with the new components; card hover works with keyboard focus too. Verify: tab through the rail, focus ring visible.
-- [ ] Home weight stays sane: hero images keep the eager-first/next-prefetch trade-off. Verify: `check` reports page weight not above today's 4.9 MB.
+### M3 — Design pass (done)
 
-## Milestone 4 — the other pages
+- [x] `cam_ui.dart` owns every colour, radius and text style (cinema print: warm graphite, vermilion accent).
+- [x] Home, nav, Explore and Profile restyled; screens re-tint through tokens. Verify: `flutter analyze --no-pub` reports no issues.
 
-- [ ] Details, watch, download, get/android, get/windows, developers, login, settings, error page. Each gets the section heads, poster frames, buttons and table/list rhythm from Milestone 1. Verify: 390 and 1440 screenshot per page, no console errors, no overflow.
+### M4 — Release build (blocked on network)
 
-## Milestone 5 — mirror parity
+- [ ] `flutter build apk --release` for 2.18.0+37. Verify: `build/app/outputs/flutter-apk/app-release.apk` exists and `aapt` shows versionName 2.18.0 / versionCode 37.
+- [ ] Upload the APK to R2, then set `LATEST_VERSION`, `LATEST_BUILD`, `APK_SHA256` in `cloudflare/src/release.js`. Verify: `/get/android` returns the new Content-Length and the sha matches the uploaded file.
+- Blocker: Gradle cannot reliably reach `storage.googleapis.com` / `repo.maven.apache.org`; retry loop logs to `.tmp/apk-retry.log`.
 
-- [ ] Mirror hero matches the origin exactly: six banner slides, same meta pills, same three actions (third uses the real AniList trailer id), same dots, same timing. Verify: side-by-side 390/1440 screenshots; DOM sample of slide count and duration.
-- [ ] Mirror nav drawer and card/poster classes match the origin. Verify: same Playwright width sweep against the mirror.
-- [ ] Bump the CSS pin in the mirror and every template, deploy, confirm both hosts serve the new pin. Verify: `curl` the pin on both hosts.
+## Convio stage checkpoints
 
-## Milestone 6 — content and SEO (checkpoint: call `next_stage`)
-
-## Milestone 7 — security review (checkpoint: call `next_stage`)
-
-## Milestone 8 — test thoroughly (checkpoint: call `next_stage`)
-
-- [ ] `pytest tests`, `npm --prefix cloudflare test`, the width sweep on both hosts, and `check` at 390/768/1440.
-
-## Milestone 9 — ship (checkpoint: call `next_stage`)
-
-- [ ] Commit, push, `wrangler deploy`, update README ship section and TEST-REPORT with what was verified and what was not.
-
-## Notes
-
-- One milestone at a time, each ending verifiable and committed before the next starts.
-- Scaffold stage is skipped deliberately: the project already exists and the brief forbids a framework migration.
+- [ ] Security review — call `next_stage` after M3; work the brief against the Worker and app.
+- [ ] Test thoroughly — call `next_stage` after security findings are fixed.
+- [ ] Ship — call `next_stage` once the APK is published and `/api/version` advertises 2.18.0.

@@ -14,11 +14,10 @@ const UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
   "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
-// Cloudflare's egress is intermittently refused by the AnimeHeaven CDNs: the
-// identical URL streams fine from Render, but the edge fetch fails for a while
-// and every player that picked one of those mirrors got a 502. Retrying the
-// same proxy path on Render keeps the first servers playable.
-const RENDER_ORIGIN = "https://camanime.onrender.com";
+// Render is retired, so there is no second network to relay through. Kept as
+// an empty string: the guards below make every relay a no-op, and the segment
+// proxy on this worker is the only route.
+const RENDER_ORIGIN = "";
 
 const PRIVATE_HOST =
   /^(localhost|127\.|0\.|10\.|169\.254\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[?::1\]?|.*\.local$|.*\.internal$)/i;
@@ -387,6 +386,7 @@ async function hlsDownload(raw, ref, request, { title = "", height = 0 } = {}) {
 }
 
 async function viaRender(pathAndQuery, range) {
+  if (!RENDER_ORIGIN) return null;
   try {
     const headers = {};
     if (range) headers.range = range;
@@ -634,7 +634,7 @@ export async function image(request, url) {
     // The Render relay is the only route when AniList refuses Cloudflare's
     // egress, and one throttled origin response used to leave 15 posters 502 on
     // a single home page. A second attempt after a short pause usually lands.
-    for (let attempt = 0; attempt < 2 && (!res || !res.ok); attempt++) {
+    for (let attempt = 0; attempt < 2 && RENDER_ORIGIN && (!res || !res.ok); attempt++) {
       try {
         res = await fetch(
           `${RENDER_ORIGIN}/api/img?u=${encodeURIComponent(target.toString())}`,

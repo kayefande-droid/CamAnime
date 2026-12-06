@@ -31,7 +31,10 @@ test("download page uses the same sections and classes as the Render template", 
 test("download page copies this deployment's own APK URL", () => {
   const page = downloadPage(base);
   assert.ok(page.includes('value="https://camanjme.camanime.workers.dev/get/android"'));
-  assert.ok(page.includes("https://camanime.onrender.com/get/android"));
+  assert.ok(
+    !page.includes("onrender.com"),
+    "Render is retired: the download page must not advertise its URL"
+  );
 });
 
 test("download page keeps uploaded extras and only shows the admin form to admins", () => {

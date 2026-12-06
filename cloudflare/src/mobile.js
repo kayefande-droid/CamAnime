@@ -536,12 +536,11 @@ export async function genreAnime(slug, limit = 36) {
  * is not part of the mobile surface.
  */
 /**
- * AniList answers this worker's shared egress IP with 403 "manually blocked",
- * so metadata reads fall back to the Render deployment — the same endpoints,
- * same payloads, same ids. The mirror is cached at the edge for ten minutes so
- * a sleeping Render instance is not woken for every visitor.
+ * Render is retired. This was the fallback for AniList's 403 on this worker's
+ * shared egress IP; with the mirror gone, metadata reads go straight to the
+ * D1/Kitsu backup instead of waiting on a host that no longer exists.
  */
-const MIRROR_ORIGIN = "https://camanime.onrender.com";
+const MIRROR_ORIGIN = "";
 const MIRROR_TTL = 600;
 
 async function readMirrorCache(request) {
@@ -598,6 +597,7 @@ async function writeD1Mirror(env, key, payload) {
 }
 
 async function mirrorFromRender(env, request, url) {
+  if (!MIRROR_ORIGIN) return null;
   const key = url.pathname + url.search;
   const cached = await readMirrorCache(request);
   if (cached) return cached;

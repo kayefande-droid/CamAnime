@@ -37,21 +37,18 @@ export const RELEASE_NOTES =
   "a portrait frame. English subtitles still load automatically on every "
   "title, sub and dub alike.";
 
-export const RENDER_ORIGIN = "https://camanime.onrender.com";
 export const WORKER_ORIGIN = "https://camanjme.camanime.workers.dev";
 
 /**
  * Download links for the deployment answering this request.
  *
- * `cloudflare` is this worker's own mirror (R2, then the asset bundle, then a
- * Render redirect as a last resort); `render` stays documented as the
- * independent second host.
+ * Every URL points at this worker (R2, then the static asset bundle). Render
+ * is retired, so there is no second host to offer.
  */
 export function downloadUrls(origin) {
   let base = String(origin || "").trim().replace(/\/+$/, "");
   if (!/^https?:\/\/[^/]+$/i.test(base)) base = WORKER_ORIGIN;
   return {
-    render: `${RENDER_ORIGIN}/get/android`,
     cloudflare: `${base}/get/android`,
     primary: `${base}/get/android`,
   };

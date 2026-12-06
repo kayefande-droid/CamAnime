@@ -464,7 +464,7 @@ export function watchPage(ctx, user) {
           var noteEl = document.getElementById("caServerNote");
           var dlEl = document.getElementById("caDownloads");
           var cacheKey = "camanime-src:v2:" + animeId + ":" + epNum + ":" + audio;
-          var originPlayer = "https://camanime.onrender.com/watch/" + animeId + "/" + epNum;
+          var originPlayer = location.origin + "/watch/" + animeId + "/" + epNum;
           var hls = null;
           var inflight = {};
 
@@ -880,7 +880,7 @@ export function developersPage(user) {
 
     <section id="docs">
       <h2 class="section-title">Quickstart</h2>
-      <pre class="dev-code"><span class="tok-key">curl</span> -s "https://camanime.onrender.com/api/v1/stream/16498/1" \\\\
+      <pre class="dev-code"><span class="tok-key">curl</span> -s "https://camanjme.camanime.workers.dev/api/v1/stream/16498/1" \\\\
   -H "x-api-key: ca_live_your_key_here"</pre>
       <p class="muted">The same route exists on the Cloudflare deployment: <code>https://camanjme.camanime.workers.dev/api/v1/stream/16498/1</code>.</p>
 
@@ -911,7 +911,7 @@ export function developersPage(user) {
 }</pre>
 
       <h2 class="section-title">Embed it</h2>
-      <pre class="dev-code">const res = await fetch("https://camanime.onrender.com/api/v1/stream/16498/1", {
+      <pre class="dev-code">const res = await fetch("https://camanjme.camanime.workers.dev/api/v1/stream/16498/1", {
   headers: { "x-api-key": "ca_live_your_key_here" }
 });
 const data = await res.json();
@@ -1049,7 +1049,6 @@ export function downloadPage({ userName, user, version, build, sizeLabel, archiv
       <a class="btn-primary" href="/get/android" download>Install App</a>
       <a class="dl-link" href="/get/android" download>Direct link: CamAnime.apk</a>
       ${copyBlock("android-download-url", "Copyable download URL", `${here}/get/android`, "Direct CamAnime Android APK URL on this site")}
-      ${copyBlock("render-download-url", "Render-hosted APK URL", "https://camanime.onrender.com/get/android", "CamAnime Android APK URL on the Render site")}
     </article>
 
     <article class="dl-platform">
