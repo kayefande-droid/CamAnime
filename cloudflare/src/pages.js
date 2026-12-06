@@ -262,9 +262,9 @@ export function homePage(grids, userName) {
         ${["Action", "Adventure", "Comedy", "Drama", "Fantasy", "Horror", "Mystery", "Psychological", "Romance", "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller"].map((g) => `<a href="/?genre=${encodeURIComponent(g)}" class="genre-pill">${esc(g)}</a>`).join("")}
       </div>
     </section>
-    ${section("Trending now", "What AniList is trending this hour", grids.trending || [], "trending")}
-    ${section("Airing this season", "Currently airing, highest rated first", grids.airing || [])}
-    ${section("Popular movies", "Most followed anime films", grids.movies || [])}
+    ${section("Just updated", "Episodes that aired most recently", grids.trending || [], "trending")}
+    ${section("New releases", "Everything released most recently, newest first", grids.airing || [])}
+    ${section("Timeless classics", "The highest-rated anime of all time", grids.classics || [])}
   `;
   return chrome("Watch anime free", "CamAnime on Cloudflare: trending anime, search, watch pages and the community forum.", userName, inner, "home");
 }

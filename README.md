@@ -2,9 +2,9 @@
 
 **Anime discovery, streaming and offline watching — website + native Android app.**
 
-[![Website](https://img.shields.io/badge/live-camanime.onrender.com-087BFF?style=flat-square)](https://camanime.onrender.com)
-[![Mirror](https://img.shields.io/badge/edge-camanjme.camanime.workers.dev-F6820A?style=flat-square)](https://camanjme.camanime.workers.dev)
-[![Android](https://img.shields.io/badge/Android-2.9.0-3DDC84?style=flat-square&logo=android&logoColor=white)](https://camanime.onrender.com/get/android)
+[![Website](https://img.shields.io/badge/live-camanjme.camanime.workers.dev-F6820A?style=flat-square)](https://camanjme.camanime.workers.dev)
+[![Android](https://img.shields.io/badge/Android-2.18.0-3DDC84?style=flat-square&logo=android&logoColor=white)](https://camanjme.camanime.workers.dev/get/android)
+[![Host](https://img.shields.io/badge/host-Cloudflare%20Workers-F38020?style=flat-square&logo=cloudflare&logoColor=white)](https://developers.cloudflare.com/workers/)
 
 CamAnime pairs a fast Flask catalogue with a Flutter app that feels like a first-class streaming client: one tap to play, real quality control, downloads that survive updates, and a player built for binge-watching. Metadata comes from AniList; playback and downloads use only the providers configured by the operator.
 
@@ -26,10 +26,10 @@ CamAnime pairs a fast Flask catalogue with a Flutter app that feels like a first
 
 ## 🧱 Stack
 
-- **Backend** — Flask, Jinja templates, gunicorn (`app.py`); SQLite locally, Cloudflare D1 in production
-- **Website** — responsive dark-first UI, AniList catalogue, HLS/mp4 player, downloads
+- **Backend** — one Cloudflare Worker (`cloudflare/`) serves the HTML pages, the mobile API and the media proxy; D1 holds the cache, accounts and counters, R2 holds the APK builds
+- **Website** — server-rendered pages in `cloudflare/src`, Cinema-print styling, AniList catalogue with a Kitsu fallback, HLS/mp4 player through `/api/proxy`, downloads
 - **Android** — Flutter 3, Material 3, `video_player`, native bridges for downloads, PiP, brightness and the in-app updater
-- **Edge** — Cloudflare Worker front door (`cloudflare/`) with a hard minimum-build gate, dub-availability lookup, and a D1 payload cache that keeps the catalogue browsable while the origin sleeps
+- **Resilience** — AniList refuses Cloudflare egress with 403, so every read falls through edge cache → D1 cache → Kitsu → D1 seed instead of failing the page
 - **Quality pipeline** — provider-published MP4/HLS renditions only; HLS renditions are read from the master playlist
 
 ## 🚀 Quick start
@@ -54,41 +54,59 @@ flutter build apk --release --dart-define=CAMANIME_API=https://your-host
 - `GET /api/version` — release policy consumed by the update checker
 - `/api/admin/*` — role-guarded operations (owner, developer, support)
 
-## 🚢 Ship status (15 November 2026)
+## 🚢 Ship status (7 December 2026)
 
-Live on both hosts, over HTTPS:
+One host, over HTTPS: **<https://camanjme.camanime.workers.dev>** — the Cloudflare
+Worker in `cloudflare/` serves the site, the mobile API and the media proxy.
+Render is retired; nothing the user sees or calls depends on it.
 
-- Origin: <https://camanime.onrender.com> — Flask + Jinja, auto-deploys from `main` (~2.5 min).
-- Mirror: <https://camanjme.camanime.workers.dev> — Cloudflare Worker (D1 cache, R2 assets), deploy with `cd cloudflare && npx wrangler deploy`.
-- Both serve the same `/static` tree, so one stylesheet change reaches both; the pin is `redesign.css?v=20261114-skin2`.
-- `/privacy` is the public privacy and account-data page on both hosts, linked from the footer and listed in both sitemaps. Social cards use `/static/brand/og-card-1200x630.png`.
-- The launch checklist, item by item, is in [`docs/LAUNCH-CHECKLIST.md`](docs/LAUNCH-CHECKLIST.md).
+Deploy and roll back:
 
-Smoke-tested after the last deploy: `/`, `/anime/21`, `/watch/21/1`, `/download`,
-`/robots.txt`, `/sitemap.xml` and the 404 page return 200/404 on both hosts with
-HSTS, CSP, nosniff, frame and referrer headers. The mirror's watch page plays the
-provider bundle itself (MP4 direct, HLS through hls.js). The hero rotation
-crossfades in 750ms; reduced motion keeps a hard cut.
+```bash
+cd cloudflare
+set -a && . ./.cf-deploy.env && set +a   # CLOUDFLARE_API_TOKEN, account id
+npx wrangler deploy
+npx wrangler rollback                    # previous Worker version, no rebuild
+```
 
-How to roll back: `git revert <sha> && git push` for the origin (Render rebuilds
-automatically), and `cd cloudflare && npx wrangler rollback` for the mirror.
-Secrets live in the Render dashboard (`CAMANIME_*`, `CAMANIME_D1_TOKEN`,
-`SECRET_KEY`) and in `cloudflare/.cf-deploy.env` plus the Worker's own bindings;
-none are committed.
+Secrets live in `cloudflare/.cf-deploy.env` (git-ignored) and in the Worker's own
+bindings; none are committed. D1 database id `23847663-1064-422b-a12d-e3d602a9c745`.
 
-Still open, recorded in `TEST-REPORT.md`:
+Verified after the last deploy: `/`, `/browse`, `/search?q=titan`,
+`/watch/16498/1`, `/download`, `/developers`, `/api/version`,
+`/api/episode-sources/16498/1?audio=sub`, `/sitemap.xml`, `/robots.txt` and
+`/get/android` all answer 200, with HSTS, CSP, nosniff and frame headers on the
+HTML. Streams resolve end to end: eight provider servers per episode, and the
+first server's `/api/proxy/hls` URL returns a valid `#EXTM3U` master playlist.
+`/search?q=titan` and the browse API return real AniList ids through the Kitsu
+backup, and new/ongoing titles list the episodes that have aired.
 
-- `node scripts/lint-css.mjs` fails on legacy literal colours in `base.css` and
-  `redesign.css`; tokenising them is its own change.
-- The mirror sitemap lists catalogue URLs the origin does not; pick a single
-  source of truth before submitting either to search engines.
-- Alerting has no hosted account behind it yet: errors and uptime failures are
-  posted to `CAMANIME_ALERT_WEBHOOK` / `ALERT_WEBHOOK`, so an alert destination
-  (Slack, Discord, or any receiver) still has to be chosen and set.
+Reports: [`SECURITY-REVIEW.md`](SECURITY-REVIEW.md) (verdict, findings, accepted
+risks), [`TEST-PLAN.md`](TEST-PLAN.md) and [`TEST-REPORT.md`](TEST-REPORT.md)
+(what passed, what was fixed, what is still open). The item-by-item launch
+checklist is in [`docs/LAUNCH-CHECKLIST.md`](docs/LAUNCH-CHECKLIST.md).
+
+Still open:
+
+- **Rebuilding the APK needs a working Gradle network path.** Build 37
+  (2.18.0) is published and verified; to ship the next one run
+  `flutter build apk --release`, copy the result to
+  `static/downloads/CamAnime.apk`, `wrangler r2 object put
+  camanime/downloads/CamAnime.apk --file static/downloads/CamAnime.apk
+  --remote`, then bump `LATEST_VERSION` / `LATEST_BUILD` / `APK_SHA256` in
+  `cloudflare/src/release.js` and deploy. `/get/android` prefers the R2 copy, so
+  forgetting the R2 put silently keeps serving the old build(s).
+- **Alerting has no destination set.** `ALERT_WEBHOOK` is unset, so the
+  `*/5 * * * *` uptime cron and 5xx alerts post nowhere. Any Slack/Discord
+  webhook works.
+- `node scripts/lint-css.mjs` still fails on legacy literal colours in
+  `base.css` and `redesign.css`; tokenising them is its own change.
+- Paid scanners (gitleaks, semgrep, osv-scanner) are not installed on this
+  machine, which is why `SECURITY-REVIEW.md` records a manual review.
 
 ## 🛡️ Operations & privacy
 
-Deployment uses **Render** for the Flask origin and **Cloudflare Workers** for the edge; both deploy from `main`. The application needs no store listing and no third-party OAuth.
+Deployment is **Cloudflare Workers only**, from `main`. The application needs no store listing and no third-party OAuth.
 
 Owner-only runbooks, release-signing procedures, provider notes and incident steps live in `docs/private/` and are intentionally **git-ignored**. Do not commit signing keys, `.env` files, service-account JSON, or admin credentials — `.gitignore` already blocks the usual suspects.
 
@@ -99,23 +117,20 @@ Environment variables the host expects: `CAMANIME_SECRET`, `CAMANIME_ADMIN_EMAIL
 Both hosts can answer on one domain, with the apex as the only canonical host:
 
 1. **DNS.** Add the domain to a Cloudflare zone and point it at the deployment.
-   For the Worker, add a route (or a Workers *Custom Domain*) in
-   `cloudflare/wrangler.jsonc` once the zone exists:
+   Add a route (or a Workers *Custom Domain*) in `cloudflare/wrangler.jsonc`
+   once the zone exists:
    `"routes": [{ "pattern": "camanime.example/*", "zone_name": "camanime.example" }]`
-   with a proxied `www` record too. For Render, add the same hostnames under
-   *Settings → Custom Domains* and follow the CNAME it prints.
-2. **Canonical origin.** Set `CAMANIME_PUBLIC_ORIGIN=https://camanime.example` on
-   the Render service and `PUBLIC_ORIGIN` (Worker variable) to the same value,
-   then redeploy both. Canonical tags, `og:url`, JSON-LD, the sitemap, the
-   robots `Sitemap:` line and the visible hostname in the advert/promo pages all
-   read that one value; nothing hardcodes a hostname any more.
-3. **One hostname.** With the variable set, `www.` requests 301 to the apex on
-   both hosts, path and query preserved. Left unset, nothing redirects, so the
-   Render service keeps answering `/healthz` and the mirror's origin relay.
+   with a proxied `www` record too.
+2. **Canonical origin.** Set `PUBLIC_ORIGIN` (Worker variable) to
+   `https://camanime.example` and redeploy. Canonical tags, `og:url`, JSON-LD,
+   the sitemap, the robots `Sitemap:` line and the visible hostname in the
+   advert/promo pages all read that one value; nothing hardcodes a hostname.
+3. **One hostname.** With the variable set, `www.` requests 301 to the apex,
+   path and query preserved. Left unset, nothing redirects, so
+   `/healthz` keeps answering on the `workers.dev` hostname.
 
-`https://camanime.onrender.com` and the `workers.dev` hostname keep working after
-this; they are simply no longer the canonical origin advertised to search
-engines. `tests/test_canonical_urls.py` and
+The `workers.dev` hostname keeps working after this; it is simply no longer the
+canonical origin advertised to search engines. `tests/test_canonical_urls.py` and
 `cloudflare/test/canonical-host.test.mjs` pin the redirect and canonical
 behaviour.
 
@@ -123,31 +138,25 @@ behaviour.
 
 Two things raise an alert, both to the same destination:
 
-- **Errors.** Any 5xx the origin returns, and any 5xx the Worker returns, is
-  posted once per kind per 5 minutes (`CAMANIME_ALERT_INTERVAL` /
-  `ALERT_INTERVAL_SECONDS`). The webhook is dialled on a background thread
-  (origin) or through `ctx.waitUntil` (edge), so a dead webhook never delays a
-  page.
-- **Uptime.** The Worker's `*/5 * * * *` cron polls
-  `https://camanime.onrender.com/healthz` and
-  `https://camanjme.camanime.workers.dev/healthz` and alerts for whichever one
-  fails or times out; `UPTIME_TARGETS` (Worker variable, comma-separated)
-  replaces the list. Both `/healthz` endpoints are exempt from the firewall, so
-  a monitor is never rate-limited.
+- **Errors.** Any 5xx the Worker returns is posted once per kind per 5 minutes
+  (`ALERT_INTERVAL_SECONDS`). The webhook is dialled through `ctx.waitUntil`, so
+  a dead webhook never delays a page.
+- **Uptime.** The Worker's `*/5 * * * *` cron polls the hosts in
+  `UPTIME_TARGETS` (Worker variable, comma-separated; defaults to this host) and
+  alerts for whichever one fails or times out. `/healthz` is exempt from the
+  firewall, so a monitor is never rate-limited.
 
-Set a destination at any time; neither host sends anything while it is unset:
+Set a destination at any time; nothing is sent while it is unset:
 
 ```bash
-# Render: environment variable
-CAMANIME_ALERT_WEBHOOK=https://hooks.example/...
-# Cloudflare: encrypted secret (and redeploy for the cron to pick it up)
+# encrypted secret (and redeploy so the cron picks it up)
 cd cloudflare && npx wrangler secret put ALERT_WEBHOOK
 ```
 
 The payload is `{"text": "[CamAnime ...] ...", "kind", "message", "detail"}`,
 which Slack and Discord incoming webhooks accept directly. If a hosted monitor
-is preferred instead, point it at the same two `/healthz` URLs and have it post
-to the same webhook — the app-side alerting needs no change.
+is preferred instead, point it at the same `/healthz` URL and have it post to the
+same webhook — the app-side alerting needs no change.
 
 ### Reaching the CLI on a restrictive mobile network
 
@@ -166,7 +175,7 @@ The app has no Firebase dependency. When the backend publishes an announcement w
 Send one with the admin API. The `action` field is what turns a plain announcement into an update notification, so include it explicitly:
 
 ```bash
-curl -X POST https://camanime.onrender.com/api/admin/announce \
+curl -X POST https://camanjme.camanime.workers.dev/api/admin/announce \
   -H "Authorization: Bearer $ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
@@ -176,7 +185,7 @@ curl -X POST https://camanime.onrender.com/api/admin/announce \
   }'
 ```
 
-Posted this way the announcement appears in both `/api/announcements` feeds (Render origin and Cloudflare edge) and triggers the update notification on the next app feed refresh. The app version itself is controlled by `GET /api/version`, which reports `app_version`, `version_code`, `force_update`, the APK URL and SHA-256; the app checks that endpoint and obeys the policy it returns.
+Posted this way the announcement appears in `/api/announcements` and triggers the update notification on the next app feed refresh. The app version itself is controlled by `GET /api/version`, which reports `app_version`, `version_code`, `force_update`, the APK URL and SHA-256; the app checks that endpoint and obeys the policy it returns.
 
 Note: a broadcast announcement only shows a notification while the app is open or foregrounded or launched by the user — there is no remote push until an FCM key is configured. The website banner and the app feed update regardless.
 

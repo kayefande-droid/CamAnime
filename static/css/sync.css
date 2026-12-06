@@ -693,9 +693,9 @@ body .ep-rail-item.current {
 body .ep-rail-list { scrollbar-width: thin; }
 body .transport-bar { gap: .75rem; }
 body .lower-panels { margin-top: 1rem; }
-/* Below-the-fold download/trailer panels skip layout + paint until they approach
-   the viewport, which keeps the first watch-page render light on long pages. */
-body .lower-panels { content-visibility: auto; contain-intrinsic-size: auto 640px; }
+/* These panels stay cheap (two boxes) and deferring their paint left a large
+   blank region on the watch page until it was scrolled into view, which read as
+   a broken page and hid the downloads behind empty space. */
 @media (min-width: 1024px) {
   body .cinema-grid {
     display: grid;

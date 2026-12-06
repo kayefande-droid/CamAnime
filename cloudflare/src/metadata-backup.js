@@ -236,8 +236,10 @@ async function loadRail(params, limit) {
 }
 
 const RAILS = {
-  trending: ["filter%5Bstatus%5D=current&sort=-userCount", 24],
-  airing: ["filter%5Bstatus%5D=current&sort=-averageRating", 18],
+  // Home mirrors the AniList rails: newest airing, newest anything, classics.
+  trending: ["filter%5Bstatus%5D=current&sort=-startDate", 24],
+  airing: ["sort=-startDate", 18],
+  classics: ["sort=-averageRating", 12],
   movies: ["filter%5Bsubtype%5D=movie&sort=-userCount", 12],
   popular: ["sort=-userCount", 18],
   top_rated: ["sort=-averageRating", 18],
@@ -245,15 +247,15 @@ const RAILS = {
   series: ["filter%5Bsubtype%5D=TV&sort=-userCount", 12],
 };
 
-/** Home rails for the server-rendered pages: trending / airing / movies. */
+/** Home rails for the server-rendered pages: newest airing, newest, classics. */
 export async function backupRails() {
-  const [trending, airing, movies] = await Promise.all([
+  const [trending, airing, classics] = await Promise.all([
     loadRail(...RAILS.trending),
     loadRail(...RAILS.airing),
-    loadRail(...RAILS.movies),
+    loadRail(...RAILS.classics),
   ]);
-  if (!trending.length && !airing.length && !movies.length) return null;
-  return { trending, airing, movies };
+  if (!trending.length && !airing.length && !classics.length) return null;
+  return { trending, airing, classics };
 }
 
 /** The six app rails, same keys the Flutter home expects. */

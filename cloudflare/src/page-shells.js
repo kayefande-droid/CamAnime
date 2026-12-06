@@ -12,7 +12,7 @@
 import { head } from "./pages.js";
 import { esc, BRAND } from "./util.js";
 
-const CSS_VERSION = "20261122-render";
+const CSS_VERSION = "20261207-guides";
 
 /** Slice a rail into pages of 48, opening on the page holding `focus`. */
 function pagerOf(items, requested, focus, size = 48) {

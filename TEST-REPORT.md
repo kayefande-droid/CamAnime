@@ -70,11 +70,24 @@ Dropping the redundant Kitsu detail call cut the details API by roughly two
 thirds. Watch pages still spend ~1 s on upstream provider probing; that is
 within the 2 s budget but is the next thing to cache if it still feels slow.
 
+## Round 2 fixes
+
+| Bug | Symptom | Fix | Evidence |
+| --- | --- | --- | --- |
+| B4 | Home was trending/this-season only | Rails are now newest airing, newest releases, highest-rated classics (AniList queries and Kitsu backup mirror) | `/` renders "Just updated", "New releases", "Timeless classics" |
+| B5 | App showed `DUB · SOON` on dubbed titles | `dubAvailability` built its title map from the blocked AniList query, so every id was unknown; titles now resolve through the catalogue chain, then the episode bundle | `/api/v1/dub-availability?ids=5114,220622,16498` → all `dub:true` |
+| B6 | `/api/trailer` 500 on every watch page | Trailer lookup guarded, returns `{youtube_id:"",source:"none"}` | Watch page console: "No problems found" |
+
+## Release
+
+Build 37 (app 2.18.0) built, uploaded to R2 and published:
+
+- `flutter build apk --release` → 60,008,914 bytes, `sha256 5fe526d9…ae833e8e`
+- `/get/android` serves that exact file (`Content-Length` and full-download hash match)
+- `/api/app/ping` advertises `2.18.0`, `latest_version_code 37`, same sha and URL
+
 ## Not covered
 
-- APK build: every attempt fails at Gradle's network layer (artifact downloads
-  from `dl.google.com` / `repo.maven.apache.org` and a corrupted transform cache
-  left by the killed builds). No APK was produced this round, so
-  `LATEST_VERSION` stays at 2.17.5 / build 36.
+- The APK was not installed on a device: none is attached to this machine.
 - On-device playback: no device or emulator is attached to this machine.
 - Paid scanners: unavailable here (see `SECURITY-REVIEW.md`).

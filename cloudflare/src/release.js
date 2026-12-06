@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.17.5";
-export const LATEST_BUILD = 36;
+export const LATEST_VERSION = "2.18.0";
+export const LATEST_BUILD = 37;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,19 +23,19 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "a024bdeb5a75f786cdaa3318dd5ae0682f4fa99daa07d8a41cb176f7567a2e20";
+export const APK_SHA256 = "5fe526d91bd7c42d98e268815c50929ea36bfa4ae9e4762283aecb57ae833e8e";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
-  "Build 37: everything now runs on Cloudflare — catalogue, streams, "
-  "downloads and updates — with no Render dependency left anywhere. "
-  "Browsing, search, title pages and playback resolve from the edge, DUB "
-  "servers are listed first when you pick English audio, and the player "
-  "fills the screen when you turn the phone sideways instead of staying in "
-  "a portrait frame. English subtitles still load automatically on every "
-  "title, sub and dub alike.";
+  "Build 37: the app is rebuilt from scratch around the Cloudflare backend — " +
+  "catalogue, search, streams, downloads and updates all resolve at the edge, " +
+  "with no Render dependency anywhere. Home now leads with the newest episodes " +
+  "and releases followed by a classics rail, DUB is enabled on every title the " +
+  "provider actually dubs (checked per title, not guessed), English subtitles " +
+  "still load automatically on every sub and dub, and the player fills the " +
+  "screen when you turn the phone sideways instead of staying in a portrait frame.";
 
 export const WORKER_ORIGIN = "https://camanjme.camanime.workers.dev";
 

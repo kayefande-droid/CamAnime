@@ -25,10 +25,13 @@ const CARD_FIELDS = `
 export async function homeGrids() {
   try {
   const payload = await alQuery(
+    // The home page leads with what is actually new: episodes that just
+    // aired, then everything released most recently, and a classics rail of
+    // the highest-rated titles of all time so the page is not only this season.
     `query{
-      trending: Page(perPage:24){media(type:ANIME,sort:TRENDING_DESC,isAdult:false){${CARD_FIELDS}}}
-      airing: Page(perPage:18){media(type:ANIME,sort:SCORE_DESC,status:RELEASING,isAdult:false){${CARD_FIELDS}}}
-      movies: Page(perPage:12){media(type:ANIME,sort:POPULARITY_DESC,format:MOVIE,isAdult:false){${CARD_FIELDS}}}
+      trending: Page(perPage:24){media(type:ANIME,status:RELEASING,sort:START_DATE_DESC,isAdult:false){${CARD_FIELDS}}}
+      airing: Page(perPage:18){media(type:ANIME,sort:START_DATE_DESC,isAdult:false){${CARD_FIELDS}}}
+      classics: Page(perPage:12){media(type:ANIME,sort:SCORE_DESC,isAdult:false){${CARD_FIELDS}}}
     }`,
     {},
     { ttl: 900 }
@@ -37,7 +40,7 @@ export async function homeGrids() {
   return {
     trending: data.trending.media,
     airing: data.airing.media,
-    movies: data.movies.media,
+    classics: data.classics.media,
   };
   } catch (err) {
     // AniList blocked and no stored copy: Kitsu keeps the same AniList ids.

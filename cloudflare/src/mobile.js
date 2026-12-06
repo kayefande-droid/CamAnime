@@ -320,28 +320,57 @@ export async function dubAvailability(ids) {
   }
 
   if (missing.length) {
-    const data = await al(
-      `query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id title{romaji english native} synonyms}}}`,
-      { ids: missing },
-    );
+    // AniList is blocked from this egress, so the bulk title query used to come
+    // back empty and every id was reported as "unknown" — which the app renders
+    // as DUB · SOON even for a title the provider dubs heavily. Titles are now
+    // resolved through the same catalogue chain the pages use.
     const titlesById = new Map();
-    for (const media of data?.Page?.media || []) {
-      const titles = [media?.title?.english, media?.title?.romaji, media?.title?.native, ...(media?.synonyms || [])]
-        .filter((t) => typeof t === "string" && t.trim());
-      titlesById.set(Number(media?.id), titles);
+    try {
+      const data = await al(
+        `query($ids:[Int]){Page(perPage:50){media(id_in:$ids,type:ANIME){id title{romaji english native} synonyms}}}`,
+        { ids: missing },
+      );
+      for (const media of data?.Page?.media || []) {
+        const titles = [media?.title?.english, media?.title?.romaji, media?.title?.native, ...(media?.synonyms || [])]
+          .filter((t) => typeof t === "string" && t.trim());
+        titlesById.set(Number(media?.id), titles);
+      }
+    } catch {
+      // Fall through to the catalogue lookup per id.
     }
 
     const resolve = async (id) => {
       try {
-        const titles = titlesById.get(id) || [];
+        let titles = titlesById.get(id) || [];
+        if (!titles.length) {
+          const anime = await animeDetails(id);
+          titles = [anime?.title, anime?.romaji, anime?.native, anime?.title_romaji, ...(anime?.synonyms || [])]
+            .filter((t) => typeof t === "string" && t.trim());
+        }
         if (!titles.length) return [id, null];
         const slug = await anikotoFindBestSlug(titles);
-        if (!slug) return [id, null];
-        const episodes = await anikotoEpisodes(slug);
-        return [id, dubFlags(episodes)];
+        if (slug) {
+          const flags = dubFlags(await anikotoEpisodes(slug));
+          if (flags.dub) return [id, flags];
+        }
       } catch {
-        return [id, null];
+        // Fall through to the episode bundle below.
       }
+      // Last resort: the exact bundle the player streams. If the provider
+      // serves an English track for episode 1 the title is dubbed, whatever
+      // its episode index says.
+      try {
+        const bundle = await episodeSources(id, 1, "dub");
+        const servers = (bundle?.servers || []).filter(
+          (s) => String(s?.audio || "").toLowerCase() === "dub",
+        );
+        if (servers.length) {
+          return [id, { dub: true, sub: true, dub_episodes: [1], source: "episode-sources" }];
+        }
+      } catch {
+        // Unknown stays unknown.
+      }
+      return [id, null];
     };
 
     // Four at a time keeps provider pressure equal to the Render worker pool.
@@ -513,10 +542,17 @@ export async function trailerFor(animeId, title) {
     if (anime?.trailer_id) return { youtube_id: anime.trailer_id, source: "anilist" };
   }
   if (!title) return { youtube_id: "", source: "none" };
-  const data = await al(
-    `query($s:String){Page(perPage:1){media(type:ANIME,search:$s,isAdult:false){trailer{id site}}}}`,
-    { s: title }
-  );
+  // AniList is refused from this egress, so a failed lookup must read as "no
+  // trailer" rather than a 500 in the console of every watch page.
+  let data = null;
+  try {
+    data = await al(
+      `query($s:String){Page(perPage:1){media(type:ANIME,search:$s,isAdult:false){trailer{id site}}}}`,
+      { s: title }
+    );
+  } catch {
+    return { youtube_id: "", source: "none" };
+  }
   const t = data?.Page?.media?.[0]?.trailer;
   const id =
     t && String(t.site).toLowerCase() === "youtube" &&
