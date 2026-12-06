@@ -333,7 +333,7 @@ class AppUpdater {
     }
 
     final barrier = Dialog(
-      backgroundColor: const Color(0xFF0A0D14),
+      backgroundColor: const Color(0xFF0C0B0A),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 360),
         child: Padding(
@@ -342,7 +342,7 @@ class AppUpdater {
             mainAxisSize: MainAxisSize.min,
             children: [
               const Icon(Icons.system_update,
-                  size: 40, color: Color(0xFF087BFF)),
+                  size: 40, color: Color(0xFFFF4D2E)),
               const SizedBox(height: 14),
               const Text('Updating CamAnime',
                   style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),

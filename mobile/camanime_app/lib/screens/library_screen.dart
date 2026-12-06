@@ -423,7 +423,7 @@ class _LibraryTabState extends State<LibraryTab> {
       gradient: const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
-        colors: [Color(0xFF1B1A2B), Color(0xFF11131C)],
+        colors: [CamColors.surfaceAlt, CamColors.surface],
       ),
       padding: const EdgeInsets.all(16),
       child: Row(children: [

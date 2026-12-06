@@ -1,28 +1,32 @@
 import 'package:flutter/material.dart';
 
-/// CamAnime design tokens — a single source of truth for the app's premium
-/// dark interface. Kept intentionally small: colour, radius, spacing and a
-/// handful of reusable surfaces.
+/// CamAnime design language — "cinema print".
+///
+/// Warm graphite instead of blue-black glass, a single vermilion accent that
+/// owns every action, hairline rules instead of floating rounded cards, and
+/// tight editorial type. The sharp corners are deliberate: the app should read
+/// like a printed cinema programme, not a stack of bubbles.
 class CamColors {
-  static const bg = Color(0xFF06070B);
-  static const surface = Color(0xFF0C0F16);
-  static const surfaceAlt = Color(0xFF141925);
-  static const surfaceHigh = Color(0xFF1B2130);
-  static const line = Color(0xFF232A38);
-  static const ink = Color(0xFFF5F7FC);
-  static const inkDim = Color(0xFF98A3BA);
-  static const accent = Color(0xFFFFB347);
-  static const accentAlt = Color(0xFF8B5CF6);
-  static const success = Color(0xFF2DD4A7);
-  static const info = Color(0xFF4C8DFF);
-  static const danger = Color(0xFFFF5E62);
+  static const bg = Color(0xFF0C0B0A);
+  static const surface = Color(0xFF151311);
+  static const surfaceAlt = Color(0xFF1E1A17);
+  static const surfaceHigh = Color(0xFF2A2521);
+  static const line = Color(0xFF332C27);
+  static const ink = Color(0xFFF4EFE8);
+  static const inkDim = Color(0xFFA79C90);
+  static const accent = Color(0xFFFF4D2E);
+  static const accentAlt = Color(0xFFE8C08A);
+  static const success = Color(0xFF7BC99A);
+  static const info = Color(0xFF7BA7D7);
+  static const danger = Color(0xFFFF5A5F);
 }
 
+/// Deliberately tight. Artwork carries the roundness; the chrome stays square.
 class CamRadius {
-  static const sm = 10.0;
-  static const md = 14.0;
-  static const lg = 20.0;
-  static const xl = 26.0;
+  static const sm = 4.0;
+  static const md = 8.0;
+  static const lg = 12.0;
+  static const xl = 16.0;
 }
 
 class CamSpace {
@@ -33,8 +37,8 @@ class CamSpace {
   static const xl = 30.0;
 }
 
-/// Dark, cinematic Material 3 theme. `seed` comes from the user's chosen
-/// accent theme so the whole interface re-tints without losing contrast.
+/// Dark editorial theme. `seed` comes from the user's accent choice, so the
+/// whole interface re-tints without the layout changing underneath it.
 ThemeData camTheme({required Color seed, required Color background}) {
   final scheme = ColorScheme.fromSeed(
     seedColor: seed,
@@ -42,13 +46,58 @@ ThemeData camTheme({required Color seed, required Color background}) {
   ).copyWith(
     surface: CamColors.surface,
     primary: seed,
+    onPrimary: Colors.white,
     secondary: CamColors.accentAlt,
     error: CamColors.danger,
   );
   final base = ThemeData.dark(useMaterial3: true);
+  final text = base.textTheme
+      .apply(bodyColor: CamColors.ink, displayColor: CamColors.ink)
+      .copyWith(
+    displaySmall: const TextStyle(
+      fontSize: 34,
+      height: 1.04,
+      fontWeight: FontWeight.w900,
+      letterSpacing: -1.1,
+      color: CamColors.ink,
+    ),
+    headlineMedium: const TextStyle(
+      fontSize: 26,
+      height: 1.08,
+      fontWeight: FontWeight.w900,
+      letterSpacing: -0.8,
+      color: CamColors.ink,
+    ),
+    titleLarge: const TextStyle(
+      fontSize: 19,
+      height: 1.15,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.4,
+      color: CamColors.ink,
+    ),
+    titleMedium: const TextStyle(
+      fontSize: 15,
+      height: 1.2,
+      fontWeight: FontWeight.w700,
+      letterSpacing: -0.2,
+      color: CamColors.ink,
+    ),
+    bodyMedium: const TextStyle(
+      fontSize: 13.5,
+      height: 1.5,
+      color: CamColors.inkDim,
+    ),
+    labelSmall: const TextStyle(
+      fontSize: 10,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1.7,
+      color: CamColors.inkDim,
+    ),
+  );
   return base.copyWith(
     scaffoldBackgroundColor: background,
     colorScheme: scheme,
+    textTheme: text,
     splashFactory: InkSparkle.splashFactory,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
@@ -59,7 +108,7 @@ ThemeData camTheme({required Color seed, required Color background}) {
         fontSize: 19,
         fontWeight: FontWeight.w800,
         color: CamColors.ink,
-        letterSpacing: -0.2,
+        letterSpacing: -0.4,
       ),
     ),
     cardTheme: CardThemeData(
@@ -104,9 +153,10 @@ ThemeData camTheme({required Color seed, required Color background}) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: seed,
-        foregroundColor: Colors.black,
-        textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-        minimumSize: const Size(0, 48),
+        foregroundColor: Colors.white,
+        textStyle: const TextStyle(
+            fontWeight: FontWeight.w800, fontSize: 13.5, letterSpacing: 0.2),
+        minimumSize: const Size(0, 50),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(CamRadius.md)),
       ),
@@ -115,19 +165,24 @@ ThemeData camTheme({required Color seed, required Color background}) {
       style: OutlinedButton.styleFrom(
         foregroundColor: CamColors.ink,
         side: const BorderSide(color: CamColors.line),
-        textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
-        minimumSize: const Size(0, 48),
+        textStyle: const TextStyle(
+            fontWeight: FontWeight.w700, fontSize: 13.5, letterSpacing: 0.2),
+        minimumSize: const Size(0, 50),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(CamRadius.md)),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
-      style: TextButton.styleFrom(foregroundColor: seed),
+      style: TextButton.styleFrom(
+        foregroundColor: seed,
+        textStyle: const TextStyle(
+            fontWeight: FontWeight.w800, fontSize: 12.5, letterSpacing: 0.3),
+      ),
     ),
     chipTheme: ChipThemeData(
       backgroundColor: CamColors.surfaceAlt,
       side: const BorderSide(color: CamColors.line),
-      labelStyle: const TextStyle(color: CamColors.ink, fontSize: 12),
+      labelStyle: const TextStyle(color: CamColors.ink, fontSize: 11.5),
       shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(CamRadius.sm)),
     ),
@@ -137,15 +192,154 @@ ThemeData camTheme({required Color seed, required Color background}) {
       unselectedLabelColor: CamColors.inkDim,
       indicatorSize: TabBarIndicatorSize.label,
       dividerColor: Colors.transparent,
+      labelStyle: TextStyle(
+          fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 0.6),
     ),
     bottomSheetTheme: const BottomSheetThemeData(
       backgroundColor: CamColors.surface,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(CamRadius.xl)),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: CamColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(CamRadius.lg),
+        side: const BorderSide(color: CamColors.line),
       ),
     ),
   );
+}
+
+/// Small uppercase kicker preceded by a short rule — the app's signature
+/// editorial label. Used above section titles and inside hero cards.
+class CamEyebrow extends StatelessWidget {
+  final String text;
+  final Color color;
+  final double ruleWidth;
+  const CamEyebrow(
+    this.text, {
+    super.key,
+    this.color = CamColors.accent,
+    this.ruleWidth = 16,
+  });
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(width: ruleWidth, height: 1.5, color: color),
+          const SizedBox(width: 8),
+          Text(
+            text.toUpperCase(),
+            style: TextStyle(
+              color: color,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 1.9,
+            ),
+          ),
+        ],
+      );
+}
+
+/// Full-bleed hairline rule.
+class CamRule extends StatelessWidget {
+  final double indent;
+  const CamRule({super.key, this.indent = 0});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(left: indent),
+        child: const Divider(height: 1, thickness: 1, color: CamColors.line),
+      );
+}
+
+/// Section heading with a kicker rule, optional index number and trailing
+/// action. The index is printed in the accent so long home pages read as a
+/// numbered programme (01, 02, 03 …).
+class CamSectionTitle extends StatelessWidget {
+  final String title;
+  final String? eyebrow;
+  final String? index;
+  final Widget? action;
+  final EdgeInsetsGeometry padding;
+
+  const CamSectionTitle(
+    this.title, {
+    super.key,
+    this.eyebrow,
+    this.index,
+    this.action,
+    this.padding = const EdgeInsets.fromLTRB(16, 26, 16, 12),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: padding,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (eyebrow != null || index != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        if (index != null) ...[
+                          Text(
+                            index!,
+                            style: const TextStyle(
+                              color: CamColors.accent,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.9,
+                            ),
+                          ),
+                          Container(
+                            width: 12,
+                            height: 1.5,
+                            margin: const EdgeInsets.symmetric(horizontal: 8),
+                            color: CamColors.accent,
+                          ),
+                        ],
+                        Expanded(
+                          child: Text(
+                            (eyebrow ?? '').toUpperCase(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: CamColors.inkDim,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.9,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.5,
+                    color: CamColors.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (action != null) action!,
+        ],
+      ),
+    );
+  }
 }
 
 /// Rounded surface with a hairline border — the app's base building block.
@@ -193,64 +387,7 @@ class CamCard extends StatelessWidget {
   }
 }
 
-/// Section heading with an optional small eyebrow and trailing action.
-class CamSectionTitle extends StatelessWidget {
-  final String title;
-  final String? eyebrow;
-  final Widget? action;
-  final EdgeInsetsGeometry padding;
-
-  const CamSectionTitle(
-    this.title, {
-    super.key,
-    this.eyebrow,
-    this.action,
-    this.padding = const EdgeInsets.fromLTRB(16, 22, 16, 10),
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: padding,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (eyebrow != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      eyebrow!.toUpperCase(),
-                      style: const TextStyle(
-                        color: CamColors.inkDim,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                  ),
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: -0.3,
-                    color: CamColors.ink,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (action != null) action!,
-        ],
-      ),
-    );
-  }
-}
-
+/// Square metadata tag — uppercase, tabular, never pill-shaped.
 class MetaPill extends StatelessWidget {
   final String text;
   final IconData? icon;
@@ -260,31 +397,31 @@ class MetaPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(99),
-          border: Border.all(color: color.withValues(alpha: 0.28)),
+          color: color.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(CamRadius.sm),
+          border: Border.all(color: color.withValues(alpha: 0.30)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
+            Icon(icon, size: 11, color: color),
             const SizedBox(width: 4),
           ],
           Text(
-            text,
+            text.toUpperCase(),
             style: TextStyle(
               color: color,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.2,
+              fontSize: 9.5,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.7,
             ),
           ),
         ]),
       );
 }
 
-/// Gradient primary action used for playback.
+/// Solid vermilion primary action used for playback.
 class CamPrimaryButton extends StatelessWidget {
   final String label;
   final IconData icon;
@@ -300,26 +437,20 @@ class CamPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final button = DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(CamRadius.md),
-        gradient: const LinearGradient(colors: [
-          Color(0xFFFFC46B),
-          Color(0xFFFF9A3D),
-        ]),
+    final button = FilledButton.icon(
+      style: FilledButton.styleFrom(
+        backgroundColor: CamColors.accent,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(0, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 18),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(CamRadius.md)),
+        textStyle: const TextStyle(
+            fontWeight: FontWeight.w900, fontSize: 13.5, letterSpacing: 0.4),
       ),
-      child: FilledButton.icon(
-        style: FilledButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          foregroundColor: Colors.black,
-          shadowColor: Colors.transparent,
-          minimumSize: const Size(0, 50),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-        ),
-        onPressed: onPressed,
-        icon: Icon(icon, size: 20),
-        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
-      ),
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20),
+      label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
     return expand ? SizedBox(width: double.infinity, child: button) : button;
   }
@@ -345,7 +476,12 @@ class CamGhostButton extends StatelessWidget {
         minimumSize: const Size(0, 50),
         padding: const EdgeInsets.symmetric(horizontal: 16),
         side: const BorderSide(color: CamColors.line),
-        backgroundColor: CamColors.surfaceAlt,
+        backgroundColor: Colors.transparent,
+        foregroundColor: CamColors.ink,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(CamRadius.md)),
+        textStyle: const TextStyle(
+            fontWeight: FontWeight.w800, fontSize: 13, letterSpacing: 0.3),
       ),
       onPressed: onPressed,
       icon: Icon(icon, size: 19),
@@ -373,30 +509,32 @@ class EmptyState extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 46),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: CamColors.surfaceAlt,
-              shape: BoxShape.circle,
+              color: CamColors.surface,
+              borderRadius: BorderRadius.circular(CamRadius.md),
               border: Border.all(color: CamColors.line),
             ),
-            child: Icon(icon, size: 32, color: CamColors.inkDim),
+            child: Icon(icon, size: 28, color: CamColors.accent),
           ),
           const SizedBox(height: 16),
           Text(title,
               textAlign: TextAlign.center,
-              style:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+              style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -0.4)),
           const SizedBox(height: 6),
           Text(message,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                  color: CamColors.inkDim, fontSize: 12.5, height: 1.45)),
+                  color: CamColors.inkDim, fontSize: 12.5, height: 1.5)),
           if (action != null) ...[const SizedBox(height: 18), action!],
         ]),
       );
 }
 
-/// Thin gradient progress line used by downloads.
+/// Thin progress line used by downloads.
 class CamProgress extends StatelessWidget {
   final double? value;
   final Color color;
@@ -404,13 +542,13 @@ class CamProgress extends StatelessWidget {
   const CamProgress({
     super.key,
     required this.value,
-    this.color = CamColors.success,
-    this.height = 6,
+    this.color = CamColors.accent,
+    this.height = 4,
   });
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-        borderRadius: BorderRadius.circular(height),
+        borderRadius: BorderRadius.circular(1),
         child: LinearProgressIndicator(
           value: value,
           minHeight: height,
@@ -424,7 +562,7 @@ class CamSkeleton extends StatelessWidget {
   final double height;
   final double? width;
   final double radius;
-  const CamSkeleton({super.key, this.height = 12, this.width, this.radius = 8});
+  const CamSkeleton({super.key, this.height = 12, this.width, this.radius = 4});
 
   @override
   Widget build(BuildContext context) => Container(

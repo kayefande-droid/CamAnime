@@ -38,29 +38,31 @@ const String appVersion = kAppVersion;
 const String appBuildLabel = '$kAppVersion (build $kAppBuildNumber)';
 const String appCredit = 'Made by kayefande-droid & co.';
 
-// ── Website-mirrored palette ───────────────────────────
-const bg = Color(0xFF07080D);
-const card = Color(0xFF0E111A);
-const card2 = Color(0xFF141926);
-const amber = Color(0xFFFFB347);
-const pink = Color(0xFFFF5E62);
-const purple = Color(0xFF7C61D4);
-const mint = Color(0xFF10B981);
-const muted = Color(0xFFA0ABC0);
-const brandBlue = Color(0xFF087BFF);
-const brandCyan = Color(0xFF04DEE8);
-const brandPurple = Color(0xFF8635EF);
+// ── Palette ────────────────────────────────────────────
+// Everything resolves to CamColors so the editorial theme in cam_ui.dart is
+// the only place colour is defined.
+const bg = CamColors.bg;
+const card = CamColors.surface;
+const card2 = CamColors.surfaceAlt;
+const amber = CamColors.accent;
+const pink = CamColors.danger;
+const purple = CamColors.accentAlt;
+const mint = CamColors.success;
+const muted = CamColors.inkDim;
+const brandBlue = CamColors.info;
+const brandCyan = CamColors.success;
+const brandPurple = CamColors.accentAlt;
 
 // ── App themes (Settings → Appearance) ─────────────────
 const Map<String, Map<String, dynamic>> appThemes = {
-  'midnight': {'label': 'Midnight', 'seed': 0xFF087BFF, 'bg': 0xFF07080D},
-  'vibrant': {'label': 'Vibrant', 'seed': 0xFF7C61D4, 'bg': 0xFF14101F},
-  'sakura': {'label': 'Sakura', 'seed': 0xFFFF7AA8, 'bg': 0xFF120A12},
-  'forest': {'label': 'Forest', 'seed': 0xFF34D399, 'bg': 0xFF07120E},
-  'neon': {'label': 'Neon', 'seed': 0xFF00E5FF, 'bg': 0xFF05090F},
-  'ocean': {'label': 'Ocean', 'seed': 0xFF22D3EE, 'bg': 0xFF04121A},
-  'sunset': {'label': 'Sunset', 'seed': 0xFFFF8A3D, 'bg': 0xFF160B06},
-  'mono': {'label': 'Mono', 'seed': 0xFFE5E7EB, 'bg': 0xFF0A0A0B},
+  'midnight': {'label': 'Vermilion', 'seed': 0xFFFF4D2E, 'bg': 0xFF0C0B0A},
+  'vibrant': {'label': 'Ember', 'seed': 0xFFF2703A, 'bg': 0xFF120D0A},
+  'sakura': {'label': 'Bone', 'seed': 0xFFE8C08A, 'bg': 0xFF0B0B0C},
+  'forest': {'label': 'Moss', 'seed': 0xFF7BC99A, 'bg': 0xFF0A100C},
+  'neon': {'label': 'Mint', 'seed': 0xFF35E0C8, 'bg': 0xFF06100F},
+  'ocean': {'label': 'Slate', 'seed': 0xFF7BA7D7, 'bg': 0xFF080E14},
+  'sunset': {'label': 'Plum', 'seed': 0xFFB48EF0, 'bg': 0xFF0E0A12},
+  'mono': {'label': 'Mono', 'seed': 0xFFEDE7DE, 'bg': 0xFF0B0B0B},
 };
 
 const List<Map<String, dynamic>> avatarPresets = [
@@ -277,10 +279,10 @@ class _CamAnimeAppState extends State<CamAnimeApp> with WidgetsBindingObserver {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: const Color(0x1A087BFF),
+                  color: const Color(0x1AFF4D2E),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(Icons.info_outline, size: 18, color: const Color(0xFF087BFF)),
+                child: Icon(Icons.info_outline, size: 18, color: CamColors.info),
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -307,7 +309,7 @@ class _CamAnimeAppState extends State<CamAnimeApp> with WidgetsBindingObserver {
           actions: [
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF087BFF),
+                backgroundColor: CamColors.info,
                 foregroundColor: Colors.white,
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
               ),
@@ -805,30 +807,22 @@ class _FloatingNav extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+    return Container(
+      decoration: const BoxDecoration(
+        color: CamColors.bg,
+        border: Border(top: BorderSide(color: CamColors.line)),
+      ),
+      child: SafeArea(
+        top: false,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-          decoration: BoxDecoration(
-            color: const Color(0xF20A0D14),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: CamColors.line),
-            boxShadow: const [
-              BoxShadow(
-                  color: Color(0xA6000000),
-                  blurRadius: 26,
-                  offset: Offset(0, 12))
-            ],
-          ),
+          padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
           child: Row(children: [
             for (var i = 0; i < tabs.length; i++)
               Expanded(child: _item(i, accent)),
             Container(
               width: 1,
-              height: 24,
-              margin: const EdgeInsets.symmetric(horizontal: 2),
+              height: 26,
+              margin: const EdgeInsets.symmetric(horizontal: 4),
               color: CamColors.line,
             ),
             // Notification bell: shows a badge when there are unread announcements.
@@ -839,8 +833,12 @@ class _FloatingNav extends StatelessWidget {
             IconButton(
               tooltip: 'App settings',
               visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.settings_outlined,
-                  size: 22, color: CamColors.inkDim),
+              style: IconButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(CamRadius.md)),
+              ),
+              icon: const Icon(Icons.tune_rounded,
+                  size: 21, color: CamColors.inkDim),
               onPressed: onSettings,
             ),
           ]),
@@ -852,37 +850,29 @@ class _FloatingNav extends StatelessWidget {
   Widget _item(int i, Color accent) {
     final selected = tab == i;
     return InkWell(
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(CamRadius.md),
       onTap: () => onTab(i),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOut,
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          gradient: selected
-              ? LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    accent.withValues(alpha: 0.24),
-                    accent.withValues(alpha: 0.04),
-                  ],
-                )
-              : null,
-        ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(selected ? tabs[i].$3 : tabs[i].$2,
-              size: 22, color: selected ? accent : CamColors.inkDim),
+              size: 21,
+              color: selected ? CamColors.ink : CamColors.inkDim),
           const SizedBox(height: 3),
+          Container(
+            width: selected ? 16 : 0,
+            height: 2,
+            margin: const EdgeInsets.only(bottom: 3),
+            color: accent,
+          ),
           Text(tabs[i].$1,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                  fontSize: 9.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.1,
-                  color: selected ? accent : CamColors.inkDim)),
+                  fontSize: 9,
+                  fontWeight: selected ? FontWeight.w900 : FontWeight.w700,
+                  letterSpacing: 0.9,
+                  color: selected ? CamColors.ink : CamColors.inkDim)),
         ]),
       ),
     );
@@ -2223,51 +2213,66 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
       );
 
   Widget _header() => Container(
-        padding: const EdgeInsets.fromLTRB(20, 52, 20, 18),
+        padding: const EdgeInsets.fromLTRB(18, 50, 18, 14),
         decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                colors: [Color(0xFF061225), bg],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight)),
-        child: Row(children: [
-          Expanded(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Image.asset('assets/brand/camanime-logo.png',
-                    key: const ValueKey('camanime-brand-logo'),
-                    width: 225,
-                    height: 52,
-                    fit: BoxFit.contain,
-                    alignment: Alignment.centerLeft,
-                    semanticLabel: 'CamAnime — Watch, discover, enjoy'),
-                const SizedBox(height: 4),
-                const Text('ANIME DISCOVERY',
+          color: CamColors.bg,
+          border: Border(bottom: BorderSide(color: CamColors.line)),
+        ),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(children: [
+                Expanded(
+                    child: Image.asset('assets/brand/camanime-logo.png',
+                        key: const ValueKey('camanime-brand-logo'),
+                        width: 208,
+                        height: 46,
+                        fit: BoxFit.contain,
+                        alignment: Alignment.centerLeft,
+                        semanticLabel: 'CamAnime — Watch, discover, enjoy')),
+                InkWell(
+                  borderRadius: BorderRadius.circular(CamRadius.sm),
+                  onTap: _openBrowse,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 9, vertical: 6),
+                    decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(CamRadius.sm),
+                        border: Border.all(color: CamColors.line)),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                              color: mint, shape: BoxShape.circle)),
+                      const SizedBox(width: 6),
+                      const Text('LIVE',
+                          style: TextStyle(
+                              color: CamColors.ink,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.4)),
+                    ]),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              Row(children: [
+                const CamEyebrow('Catalogue', color: CamColors.accent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Free to stream · no account needed',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                        color: muted,
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 1.6)),
-              ])),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            decoration: BoxDecoration(
-                color: mint.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(99),
-                border: Border.all(color: mint.withValues(alpha: 0.4))),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                  width: 8,
-                  height: 8,
-                  decoration:
-                      const BoxDecoration(color: mint, shape: BoxShape.circle)),
-              const SizedBox(width: 6),
-              const Text('Connected',
-                  style: TextStyle(
-                      color: mint, fontSize: 11, fontWeight: FontWeight.w800)),
+                        color: CamColors.inkDim.withValues(alpha: 0.85),
+                        fontSize: 10.5,
+                        letterSpacing: 0.2),
+                  ),
+                ),
+              ]),
             ]),
-          ),
-        ]),
       );
 
   List<Widget> _homeContent() {
@@ -2363,9 +2368,9 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                     animeId: item['id'].toString(),
                     title: (item['title'] ?? 'Anime').toString()))),
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(CamRadius.lg),
           child: SizedBox(
-            height: 245,
+            height: 258,
             child: Stack(fit: StackFit.expand, children: [
               CachedPosterImage(url: image),
               const DecoratedBox(
@@ -2373,41 +2378,54 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                       gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Color(0x11000000), Color(0xEE07080D)],
-                          stops: [0.12, 1.0]))),
+                          colors: [Color(0x0D000000), Color(0xF70C0B0A)],
+                          stops: [0.10, 0.92]))),
               Positioned(
                   left: 16,
                   right: 16,
-                  bottom: 16,
+                  bottom: 15,
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
+                        const CamEyebrow('Featured today',
+                            color: CamColors.accentAlt),
+                        const SizedBox(height: 7),
                         Text((item['title'] ?? 'Featured Anime').toString(),
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                fontSize: 23, fontWeight: FontWeight.w900)),
-                        const SizedBox(height: 5),
+                                fontSize: 25,
+                                height: 1.05,
+                                fontWeight: FontWeight.w900,
+                                letterSpacing: -0.9)),
+                        const SizedBox(height: 7),
                         Text(
                             ((item['genres'] as List?) ?? [])
                                 .take(3)
-                                .join(' · '),
+                                .join('  /  '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                                color: Colors.white70, fontSize: 12)),
-                        const SizedBox(height: 8),
+                                color: CamColors.inkDim, fontSize: 11.5)),
+                        const SizedBox(height: 10),
                         Row(children: [
-                          const Icon(Icons.play_circle_fill,
-                              color: amber, size: 20),
-                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.all(8),
+                            decoration: const BoxDecoration(
+                                color: CamColors.accent,
+                                shape: BoxShape.circle),
+                            child: const Icon(Icons.play_arrow_rounded,
+                                color: Colors.white, size: 18),
+                          ),
+                          const SizedBox(width: 9),
                           Text(
                               '${item['format'] ?? 'ANIME'}  ·  ${item['year'] ?? ''}',
                               style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.white70,
-                                  fontWeight: FontWeight.w600)),
+                                  fontSize: 10.5,
+                                  color: CamColors.ink,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 1.2)),
                         ]),
                       ])),
             ]),
@@ -2421,20 +2439,18 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
   Widget _resumeRail() => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(children: [
-              const Text('Continue watching',
-                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-              const Spacer(),
-              TextButton(
-                onPressed: () async {
-                  await WatchProgress.clearAll();
-                  if (mounted) setState(() => resume = []);
-                },
-                child: const Text('Clear'),
-              ),
-            ]),
+          CamSectionTitle(
+            'Continue watching',
+            eyebrow: 'Pick up where you stopped',
+            index: '00',
+            padding: const EdgeInsets.fromLTRB(16, 22, 16, 10),
+            action: TextButton(
+              onPressed: () async {
+                await WatchProgress.clearAll();
+                if (mounted) setState(() => resume = []);
+              },
+              child: const Text('Clear'),
+            ),
           ),
           SizedBox(
             height: 214,
@@ -2504,6 +2520,23 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         ],
       );
 
+  /// Stable two-digit number for each rail, so the home page reads like a
+  /// programme: the same row keeps the same number for the whole session.
+  static String _railIndex(String title) {
+    const order = [
+      'Trending Anime',
+      'Popular this season',
+      'Top Rated',
+      'Recently Added',
+      'Popular Movies',
+      'Popular Series',
+      'Anime Classics',
+    ];
+    final i = order.indexOf(title);
+    if (i < 0) return '--';
+    return (i + 1).toString().padLeft(2, '0');
+  }
+
   String _clock(int ms) {
     final total = (ms / 1000).round().clamp(0, 1 << 30);
     final m = total ~/ 60;
@@ -2513,13 +2546,14 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
   Widget _rail(String title, List items, {String? rankKey}) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Text(title,
-                style: const TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w800))),
+        CamSectionTitle(
+          title,
+          eyebrow: items.isEmpty ? null : '${items.length} titles',
+          index: _railIndex(title),
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 10),
+        ),
         SizedBox(
-          height: 236,
+          height: 244,
           child: items.isEmpty
               ? const Center(
                   child: Text('Nothing here yet — pull to refresh.',
@@ -2600,7 +2634,7 @@ class _SlideshowState extends State<_Slideshow> {
                             animeId: item['id'].toString(),
                             title: (item['title'] ?? 'Anime').toString()))),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(CamRadius.lg),
                   child: Stack(fit: StackFit.expand, children: [
                     CachedPosterImage(url: img),
                     const DecoratedBox(
@@ -2610,7 +2644,7 @@ class _SlideshowState extends State<_Slideshow> {
                                 end: Alignment.bottomCenter,
                                 colors: [
                           Color(0x08000000),
-                          Color(0xDD07080D)
+                          Color(0xE60C0B0A)
                         ]))),
                     Positioned(
                         left: 14,
@@ -2623,27 +2657,30 @@ class _SlideshowState extends State<_Slideshow> {
                               if (slideRank != null)
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 3),
+                                      horizontal: 7, vertical: 3),
                                   decoration: BoxDecoration(
-                                      color: amber,
-                                      borderRadius: BorderRadius.circular(6)),
-                                  child: Text(slideRank,
+                                      color: CamColors.accent,
+                                      borderRadius: BorderRadius.circular(
+                                          CamRadius.sm)),
+                                  child: Text(slideRank.toUpperCase(),
                                       style: const TextStyle(
-                                          color: Colors.black,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w900))),
-                              const SizedBox(height: 4),
+                                          color: Colors.white,
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w900,
+                                          letterSpacing: 1.1))),
+                              const SizedBox(height: 6),
                               Text((item['title'] ?? '').toString(),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w900)),
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.5)),
+                              const SizedBox(height: 2),
                               Text('Tap to watch · stream & download free',
-                                  style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.white
-                                          .withValues(alpha: 0.75))),
+                                  style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: CamColors.inkDim)),
                             ])),
                   ]),
                 ),
@@ -2657,11 +2694,9 @@ class _SlideshowState extends State<_Slideshow> {
         for (var k = 0; k < widget.items.length; k++)
           Container(
               margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: _page == k ? 22 : 7,
-              height: 7,
-              decoration: BoxDecoration(
-                  color: _page == k ? amber : muted,
-                  borderRadius: BorderRadius.circular(99))),
+              width: _page == k ? 20 : 8,
+              height: 2.5,
+              color: _page == k ? CamColors.accent : CamColors.line),
       ]),
     ]);
   }
@@ -2857,13 +2892,20 @@ class _ExploreTabState extends State<ExploreTab> {
                   padding: const EdgeInsets.only(bottom: 110),
                   children: [
                     const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 16, 16, 4),
-                      child: Text('Explore',
-                          style: TextStyle(
-                              fontSize: 24, fontWeight: FontWeight.w900)),
+                      padding: EdgeInsets.fromLTRB(16, 24, 16, 4),
+                      child: CamEyebrow('The catalogue', color: CamColors.accent),
                     ),
                     const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 2),
+                      child: Text('Explore',
+                          style: TextStyle(
+                              fontSize: 32,
+                              height: 1.05,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -1.0)),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
                       child: Text(
                           'Rails and genres from the live CamAnime catalogue.',
                           style: TextStyle(color: muted, fontSize: 12)),
@@ -2975,15 +3017,10 @@ class _ExploreTabState extends State<ExploreTab> {
     );
   }
 
-  Widget _sectionHead(String title, String subtitle) => Padding(
-        padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(title,
-              style:
-                  const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 2),
-          Text(subtitle, style: const TextStyle(color: muted, fontSize: 11.5)),
-        ]),
+  Widget _sectionHead(String title, String subtitle) => CamSectionTitle(
+        title,
+        eyebrow: subtitle,
+        padding: const EdgeInsets.fromLTRB(16, 26, 16, 10),
       );
 
   Widget _posterGrid(List rows, int cols) => Padding(
@@ -3036,7 +3073,7 @@ class _ExploreTabState extends State<ExploreTab> {
   Widget _miniRail(String title, List items) =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SizedBox(
-          height: 236,
+          height: 244,
           child: items.isEmpty
               ? const Center(
                   child: Text('Nothing here yet — pull to refresh.',
@@ -5090,12 +5127,10 @@ class _ProfileTabState extends State<ProfileTab> {
     return SafeArea(
       child: ListView(padding: const EdgeInsets.only(bottom: 110), children: [
         Container(
-          padding: const EdgeInsets.fromLTRB(20, 52, 20, 18),
+          padding: const EdgeInsets.fromLTRB(18, 50, 18, 16),
           decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                  colors: [Color(0xFF1A1033), bg],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight)),
+              color: CamColors.bg,
+              border: Border(bottom: BorderSide(color: CamColors.line))),
           child: Row(children: [
             GestureDetector(
               onTap: customBusy ? null : _pickAvatar,
@@ -5122,7 +5157,9 @@ class _ProfileTabState extends State<ProfileTab> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 22, fontWeight: FontWeight.w900)),
+                            fontSize: 24,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.7)),
                     const Text(
                         'Tap the pic to change it. Watching is free, no login needed.',
                         style: TextStyle(color: muted, fontSize: 12)),
