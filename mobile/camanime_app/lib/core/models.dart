@@ -281,7 +281,15 @@ List<DownloadOption> downloadOptions(
     // HLS servers expose a stitched single-file download, so they belong in the
     // same list as direct MP4 servers.
     if (mode != 'mp4' && mode != 'hls') continue;
-    final url = (raw['download_url'] ?? '').toString();
+    // A server that plays is a server that can be saved. Older bundles ship
+    // MP4 servers with no `download_url`, and rejecting them here is what made
+    // a perfectly streamable episode say "stream-only" — fall back to the very
+    // URL the player opens. (HLS keeps using the bundle's stitched file: the
+    // playlist itself is filtered out by isPlaylistUrl.)
+    final direct = (raw['download_url'] ?? '').toString();
+    final url = direct.isNotEmpty
+        ? direct
+        : (mode == 'mp4' ? (raw['stream_url'] ?? '').toString() : '');
     final quality = (raw['quality'] ?? 'MP4').toString();
     add('${raw['name'] ?? 'Direct MP4'} · $quality', raw['audio'], url,
         downloadHeight(quality));

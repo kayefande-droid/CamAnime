@@ -2266,18 +2266,33 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
                   child: Row(
                       key: const ValueKey('camanime-brand-logo'),
                       children: [
-                        const CamMark(size: 38),
+                        const CamMark(size: 40),
                         const SizedBox(width: 11),
                         Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Text('CamAnime',
-                                  style: TextStyle(
-                                      fontSize: 21,
-                                      height: 1.0,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.4)),
+                              // The wordmark carries the mark's own gradient,
+                              // exactly as the original logo did.
+                              ShaderMask(
+                                shaderCallback: (bounds) => const LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [
+                                    CamColors.brandCyan,
+                                    CamColors.brandBlue,
+                                    CamColors.brandViolet,
+                                  ],
+                                  stops: [0, .55, 1],
+                                ).createShader(bounds),
+                                child: const Text('CamAnime',
+                                    style: TextStyle(
+                                        fontSize: 21,
+                                        height: 1.0,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -0.4,
+                                        color: Colors.white)),
+                              ),
                               const SizedBox(height: 3),
                               Text('WATCH · DISCOVER · ENJOY',
                                   style: TextStyle(
@@ -2415,79 +2430,133 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
 
   Widget _slideshow(List slides) => _Slideshow(items: slides);
 
+  /// Lead story of the home page: a full-bleed still, the brand rule sitting on
+  /// its top edge, and an editorial caption block. Square-ish corners and a
+  /// hairline keep it in the same "cinema print" language as [CamPageHeader]
+  /// instead of looking like a floating card.
   Widget _featuredCard(Map item) {
     final image = (item['banner'] ?? item['image'] ?? '').toString();
+    final genres = ((item['genres'] as List?) ?? []).take(3).join('  /  ');
+    final meta = <String>[
+      if ((item['format'] ?? '').toString().isNotEmpty)
+        item['format'].toString(),
+      if ((item['year'] ?? '').toString().isNotEmpty) item['year'].toString(),
+      if ((item['episodes'] ?? '').toString().isNotEmpty)
+        '${item['episodes']} EP',
+    ];
+    void open() => Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => DetailScreen(
+                animeId: item['id'].toString(),
+                title: (item['title'] ?? 'Anime').toString())));
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
       child: GestureDetector(
-        onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => DetailScreen(
-                    animeId: item['id'].toString(),
-                    title: (item['title'] ?? 'Anime').toString()))),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(CamRadius.lg),
-          child: SizedBox(
-            height: 258,
-            child: Stack(fit: StackFit.expand, children: [
-              CachedPosterImage(url: image),
-              const DecoratedBox(
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [Color(0x0D000000), Color(0xF70C0B0A)],
-                          stops: [0.10, 0.92]))),
-              Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 15,
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const CamEyebrow('Featured today',
-                            color: CamColors.accentAlt),
-                        const SizedBox(height: 7),
-                        Text((item['title'] ?? 'Featured Anime').toString(),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                fontSize: 25,
-                                height: 1.05,
-                                fontWeight: FontWeight.w900,
-                                letterSpacing: -0.9)),
-                        const SizedBox(height: 7),
-                        Text(
-                            ((item['genres'] as List?) ?? [])
-                                .take(3)
-                                .join('  /  '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                                color: CamColors.inkDim, fontSize: 11.5)),
-                        const SizedBox(height: 10),
-                        Row(children: [
-                          Container(
-                            padding: const EdgeInsets.all(8),
-                            decoration: const BoxDecoration(
-                                color: CamColors.accent,
-                                shape: BoxShape.circle),
-                            child: const Icon(Icons.play_arrow_rounded,
-                                color: Colors.white, size: 18),
-                          ),
-                          const SizedBox(width: 9),
-                          Text(
-                              '${item['format'] ?? 'ANIME'}  ·  ${item['year'] ?? ''}',
-                              style: const TextStyle(
-                                  fontSize: 10.5,
-                                  color: CamColors.ink,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: 1.2)),
+        onTap: open,
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(CamRadius.md),
+            border: Border.all(color: CamColors.line),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(CamRadius.md - 1),
+            child: SizedBox(
+              height: 292,
+              child: Stack(fit: StackFit.expand, children: [
+                CachedPosterImage(url: image),
+                const DecoratedBox(
+                    decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x14000000), Color(0xFA0C0B0A)],
+                            stops: [0.18, 0.94]))),
+                // The mark's gradient, carried as the card's top rule.
+                const Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  child: SizedBox(
+                    height: 3,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(colors: [
+                          CamColors.brandCyan,
+                          CamColors.brandBlue,
+                          CamColors.brandViolet,
                         ]),
-                      ])),
-            ]),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                    left: 18,
+                    right: 18,
+                    bottom: 18,
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const CamEyebrow('Featured today',
+                              color: CamColors.accentAlt),
+                          const SizedBox(height: 8),
+                          Text((item['title'] ?? 'Featured Anime').toString(),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 28,
+                                  height: 1.02,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -1.1)),
+                          if (genres.isNotEmpty) ...[
+                            const SizedBox(height: 7),
+                            Text(genres,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                    color: CamColors.inkDim, fontSize: 11.5)),
+                          ],
+                          if (meta.isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: [
+                                  for (final m in meta)
+                                    MetaPill(m, color: CamColors.ink),
+                                ]),
+                          ],
+                          const SizedBox(height: 14),
+                          Row(children: [
+                            CamPrimaryButton(
+                              label: 'Watch now',
+                              expand: false,
+                              onPressed: open,
+                            ),
+                            const SizedBox(width: 10),
+                            OutlinedButton(
+                              onPressed: open,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(0, 50),
+                                foregroundColor: CamColors.ink,
+                                side: const BorderSide(color: CamColors.line),
+                                backgroundColor: Colors.black.withValues(
+                                    alpha: .35),
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(
+                                        CamRadius.md)),
+                                textStyle: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 13,
+                                    letterSpacing: .3),
+                              ),
+                              child: const Text('Details'),
+                            ),
+                          ]),
+                        ])),
+              ]),
+            ),
           ),
         ),
       ),
@@ -5602,7 +5671,7 @@ class _DetailHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasRating = rating.isNotEmpty && rating != '0' && rating != 'null';
     return SizedBox(
-      height: 324,
+      height: 340,
       child: Stack(fit: StackFit.expand, children: [
         CachedPosterImage(url: backdrop.isNotEmpty ? backdrop : poster),
         const DecoratedBox(
@@ -5610,25 +5679,54 @@ class _DetailHero extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: [0, 0.42, 1],
-              colors: [Color(0xE605060A), Color(0x3305060A), CamColors.bg],
+              stops: [0, 0.40, 0.72, 1],
+              colors: [
+                Color(0xE605060A),
+                Color(0x2205060A),
+                Color(0xB30C0B0A),
+                CamColors.bg,
+              ],
+            ),
+          ),
+        ),
+        // Same brand rule the home hero and page headers carry.
+        const Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: SizedBox(
+            height: 3,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [
+                  CamColors.brandCyan,
+                  CamColors.brandBlue,
+                  CamColors.brandViolet,
+                ]),
+              ),
             ),
           ),
         ),
         Positioned(
           left: 16,
           right: 16,
-          bottom: 14,
+          bottom: 18,
           child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: SizedBox(
-                width: 94,
-                height: 140,
-                child: CachedPosterImage(url: poster),
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(CamRadius.md),
+                border: Border.all(color: CamColors.line),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(CamRadius.md - 1),
+                child: SizedBox(
+                  width: 96,
+                  height: 144,
+                  child: CachedPosterImage(url: poster),
+                ),
               ),
             ),
-            const SizedBox(width: 12),
+            const SizedBox(width: 14),
             Expanded(
               child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -5639,17 +5737,18 @@ class _DetailHero extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              color: CamColors.inkDim, fontSize: 11)),
-                    const SizedBox(height: 4),
+                              color: CamColors.inkDim, fontSize: 10.5,
+                              letterSpacing: .3)),
+                    const SizedBox(height: 5),
                     Text(title,
                         maxLines: 3,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                            fontSize: 23,
-                            height: 1.12,
+                            fontSize: 25,
+                            height: 1.05,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: -0.5)),
-                    const SizedBox(height: 9),
+                            letterSpacing: -0.9)),
+                    const SizedBox(height: 10),
                     Wrap(spacing: 6, runSpacing: 6, children: [
                       if (hasRating) _RatingPill(rating),
                       if (year.isNotEmpty) _FactPill(year),
@@ -5657,13 +5756,8 @@ class _DetailHero extends StatelessWidget {
                       if (episodes > 0) _FactPill('$episodes EP'),
                     ]),
                     if (status.isNotEmpty) ...[
-                      const SizedBox(height: 7),
-                      Text(status.toUpperCase(),
-                          style: const TextStyle(
-                              color: CamColors.accent,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.1)),
+                      const SizedBox(height: 10),
+                      CamEyebrow(status, ruleWidth: 12),
                     ],
                   ]),
             ),

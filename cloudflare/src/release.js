@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.4";
-export const LATEST_BUILD = 42;
+export const LATEST_VERSION = "2.19.5";
+export const LATEST_BUILD = 43;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,12 +23,20 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "15a9838e3aa83ced58e4294286e57183c57f425a60e31dcbf5927d4d2a3d2ea6";
+export const APK_SHA256 = "5796fedc40604cdd65e39b90604c3b25570e866caa9228483ecb19296a9c84d7";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
+  "Build 43: the original CamAnime mark is back, redrawn as vector art with the " +
+  "cyan-to-violet gradient from the first logo and a matching gradient wordmark " +
+  "in the header and launch intro. The home hero is now an editorial lead story " +
+  "with the brand rule, format/year/episode pills and Watch now / Details " +
+  "actions, and the detail banner carries the same rule and larger title. " +
+  "Downloads no longer stop at 'stream-only': every server the player can open " +
+  "also offers a file, built from the exact URL that server plays, so an " +
+  "episode you can watch is an episode you can save. " +
   "Build 42: real episodes only. Airing shows no longer advertise their whole " +
   "planned season — the app lists an episode after the source confirms it, and " +
   "episode titles are never invented. Weekly releases are taken from the " +

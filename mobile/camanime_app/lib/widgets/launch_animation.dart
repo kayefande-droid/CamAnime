@@ -130,7 +130,7 @@ class _LaunchAnimationState extends State<LaunchAnimation>
               decoration: BoxDecoration(
                 gradient: RadialGradient(
                   colors: [
-                    CamColors.accent.withValues(alpha: 0.20),
+                    CamColors.brandBlue.withValues(alpha: 0.22),
                     CamColors.bg.withValues(alpha: 0),
                   ],
                   radius: 0.72,
@@ -165,13 +165,25 @@ class _LaunchAnimationState extends State<LaunchAnimation>
           begin: const Offset(0, 0.28),
           end: Offset.zero,
         ).animate(_word),
-        child: const Text(
-          'CamAnime',
-          style: TextStyle(
-            color: CamColors.ink,
-            fontSize: 27,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 0.4,
+        child: ShaderMask(
+          shaderCallback: (bounds) => const LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [
+              CamColors.brandCyan,
+              CamColors.brandBlue,
+              CamColors.brandViolet,
+            ],
+            stops: [0, .55, 1],
+          ).createShader(bounds),
+          child: const Text(
+            'CamAnime',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 27,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.4,
+            ),
           ),
         ),
       ),
@@ -210,8 +222,8 @@ class _LaunchAnimationState extends State<LaunchAnimation>
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
-                      CamColors.accent.withValues(alpha: 0.35),
-                      CamColors.accent,
+                      CamColors.brandCyan.withValues(alpha: 0.35),
+                      CamColors.brandViolet,
                     ],
                   ),
                   borderRadius: BorderRadius.circular(2),

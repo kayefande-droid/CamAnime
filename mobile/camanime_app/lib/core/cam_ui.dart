@@ -18,6 +18,11 @@ class CamColors {
   static const inkDim = Color(0xFFA79C90);
   static const accent = Color(0xFFFF4D2E);
   static const accentAlt = Color(0xFFE8C08A);
+  // Brand mark gradient — kept from the original CamAnime logo so the app
+  // wears the identity people already recognise.
+  static const brandCyan = Color(0xFF29C8F2);
+  static const brandBlue = Color(0xFF2F80FF);
+  static const brandViolet = Color(0xFF7C4DFF);
   static const success = Color(0xFF7BC99A);
   static const info = Color(0xFF7BA7D7);
   static const danger = Color(0xFFFF5A5F);
@@ -223,9 +228,13 @@ ThemeData camTheme({required Color seed, required Color background}) {
   );
 }
 
-/// CamAnime's mark: a brushed film frame holding a vermilion "C" arc with a
-/// play head in its opening. Vector, so it stays crisp in the launcher-sized
-/// intro and in a 20 px app bar, and it re-tints with the accent.
+/// CamAnime's mark — the original play-arrow from the brand logo, redrawn as a
+/// vector so it stays crisp from a 20 px app bar to the launcher-sized intro.
+///
+/// The arrow keeps its notch (the negative triangle inside the play head) and
+/// the cyan → blue → violet gradient of the first logo; a clipped sheen and a
+/// hairline edge give it depth on the warm graphite surfaces without turning it
+/// into a glassy chip.
 class CamMark extends StatelessWidget {
   final double size;
   final bool glow;
@@ -234,31 +243,23 @@ class CamMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mark = Container(
+    final mark = SizedBox(
       width: size,
       height: size,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(size * .28),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF332C27), Color(0xFF120F0D)],
-        ),
-        border: Border.all(
-            color: CamColors.accent.withValues(alpha: .55), width: 1.2),
-      ),
-      child: CustomPaint(
-        painter: const _CamMarkPainter(),
-        isComplex: false,
-      ),
+      child: CustomPaint(painter: const _CamMarkPainter(), isComplex: false),
     );
     if (!glow) return mark;
     return DecoratedBox(
       decoration: BoxDecoration(boxShadow: [
         BoxShadow(
-          color: CamColors.accent.withValues(alpha: .32),
-          blurRadius: size * .55,
-          spreadRadius: size * .04,
+          color: CamColors.brandCyan.withValues(alpha: .30),
+          blurRadius: size * .45,
+          spreadRadius: size * .01,
+        ),
+        BoxShadow(
+          color: CamColors.brandViolet.withValues(alpha: .28),
+          blurRadius: size * .70,
+          spreadRadius: size * .03,
         ),
       ]),
       child: mark,
@@ -271,27 +272,71 @@ class _CamMarkPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
     final rect = Offset.zero & size;
-    final ring = rect.deflate(size.width * .19);
-    final arc = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .105
-      ..strokeCap = StrokeCap.round
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [CamColors.accentAlt, CamColors.accent],
-      ).createShader(rect);
-    // ~300° of arc: the gap is where the play head sits, reading as both a C
-    // and a linked play button.
-    canvas.drawArc(ring, -math.pi * .28, math.pi * 1.62, false, arc);
 
-    final head = Path()
-      ..moveTo(size.width * .44, size.height * .35)
-      ..lineTo(size.width * .44, size.height * .65)
-      ..lineTo(size.width * .68, size.height * .50)
+    final outer = Path()
+      ..moveTo(w * .055, h * .055)
+      ..lineTo(w * .96, h * .50)
+      ..lineTo(w * .055, h * .945)
       ..close();
-    canvas.drawPath(head, Paint()..color = CamColors.ink);
+    final notch = Path()
+      ..moveTo(w * .255, h * .30)
+      ..lineTo(w * .745, h * .50)
+      ..lineTo(w * .255, h * .70)
+      ..close();
+    final mark = Path.combine(PathOperation.difference, outer, notch);
+
+    // A soft shadow keeps the arrow seated on dark cards instead of floating.
+    canvas.drawPath(
+      mark.shift(Offset(0, h * .02)),
+      Paint()
+        ..color = const Color(0xFF000000).withValues(alpha: .38)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, w * .05),
+    );
+
+    canvas.drawPath(
+      mark,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            CamColors.brandCyan,
+            CamColors.brandBlue,
+            CamColors.brandViolet,
+          ],
+          stops: [0, .52, 1],
+        ).createShader(rect),
+    );
+
+    // Clipped sheen: light falls across the leading edge only, so the arrow
+    // reads as a solid object rather than a flat sticker.
+    canvas.save();
+    canvas.clipPath(mark);
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.centerRight,
+          colors: [
+            Colors.white.withValues(alpha: .30),
+            Colors.white.withValues(alpha: 0),
+          ],
+        ).createShader(rect),
+    );
+    canvas.restore();
+
+    // Hairline edge for small sizes, where the gradient alone loses definition.
+    canvas.drawPath(
+      mark,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = math.max(.8, w * .012)
+        ..color = Colors.white.withValues(alpha: .16),
+    );
   }
 
   @override

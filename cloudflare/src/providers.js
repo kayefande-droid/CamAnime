@@ -1505,6 +1505,63 @@ export async function episodeBundle({
     return audioMatch(a) - audioMatch(b) || modeRank(a) - modeRank(b);
   });
 
+  // Anything the player can open must also be saveable.
+  //
+  // Downloads used to exist only when a scraper happened to publish a file, so
+  // a title whose only working server was a normal HLS/MP4 stream showed
+  // "stream-only" and no Download button could produce a file. Every playable
+  // server now contributes a download built from the exact URL the player
+  // plays, passed through the same stitcher/proxy route that serves playback.
+  const coveredDownloadUrls = new Set(
+    downloads
+      .map((d) => {
+        const raw = String(d.url || "");
+        const at = raw.indexOf("url=");
+        if (at === -1) return "";
+        const value = raw.slice(at + 4).split("&")[0];
+        try {
+          return decodeURIComponent(value);
+        } catch {
+          return "";
+        }
+      })
+      .filter(Boolean),
+  );
+  for (const srv of servers) {
+    if (srv.unverified) continue;
+    if (srv.playback_mode !== "hls" && srv.playback_mode !== "mp4") continue;
+    let params;
+    try {
+      params = new URL(String(srv.stream_url || ""), "https://ca.local").searchParams;
+    } catch {
+      continue;
+    }
+    const rawStream = params.get("url") || srv.raw_url || "";
+    if (!rawStream || coveredDownloadUrls.has(rawStream)) continue;
+    coveredDownloadUrls.add(rawStream);
+    const ref = params.get("ref") || "";
+    const audioLabel = String(srv.audio || audioPref).toUpperCase();
+    const hls = srv.playback_mode === "hls";
+    downloads.push({
+      label: `Episode ${episode} ${audioLabel} · ${srv.name || "player source"}`,
+      quality: srv.quality || (hls ? "HLS file" : "Source MP4"),
+      audio: audioLabel,
+      url: hls
+        ? proxy("/api/download/hls", {
+            url: rawStream,
+            title: `${list[0] || "Anime"} - Ep ${episode} ${audioLabel}`,
+            ref,
+          })
+        : proxy("/api/download/video", {
+            url: rawStream,
+            title: `${list[0] || "Anime"} - Ep ${episode} ${audioLabel}`,
+            ref,
+          }),
+      direct: true,
+      provider: srv.name || srv.provider || "Player source",
+    });
+  }
+
   if (!downloads.length) {
     downloads.push({
       label: `Episode ${episode} — resolve direct MP4 via AnimeHeaven Scraper`,
