@@ -85,6 +85,22 @@ export async function byFormat(format) {
   return data.data.Page.media;
 }
 
+/**
+ * Airing state for a title whose schedule fields are absent.
+ *
+ * Kitsu ships episode rows with no airdate for brand-new shows, and the D1
+ * seed keeps none either. The number of published episodes is still real, so
+ * the page can say "EP 22 is out" instead of showing nothing — it never
+ * fabricates a timestamp it does not have.
+ */
+function withAiringState(anime) {
+  if (!anime || anime.nextAiringEpisode || anime.lastAiredEpisode) return anime;
+  const rows = Array.isArray(anime.streamingEpisodes) ? anime.streamingEpisodes : [];
+  const total = Number(anime.episodes) || rows.length;
+  if (!total) return anime;
+  return { ...anime, lastAiredEpisode: { episode: total, airingAt: null } };
+}
+
 export async function details(id) {
   try {
   const data = await alQuery(
@@ -97,21 +113,21 @@ export async function details(id) {
     }}`,
     { id }
   );
-  return data.data.Media;
+  return withAiringState(data.data.Media);
   } catch (err) {
     const backup = await backupDetails(id);
-    if (backup) return backup;
+    if (backup) return withAiringState(backup);
     // Last resort: the D1 seed written where AniList is reachable. Fields the
     // seeder does not carry stay empty rather than being invented, so the page
     // renders the title, artwork and episode count instead of a 503.
     const seeded = await seededDetails(id);
     if (seeded) {
-      return {
+      return withAiringState({
         ...seeded,
         streamingEpisodes: seeded.streamingEpisodes || [],
         relations: seeded.relations || { edges: [] },
         recommendations: seeded.recommendations || { nodes: [] },
-      };
+      });
     }
     throw err;
   }
@@ -163,9 +179,9 @@ export function card({ coverImage, title, id, averageScore, format, seasonYear, 
   const img = coverImage?.extraLarge || coverImage?.large || coverImage?.medium || "";
   const rating = averageScore ? (averageScore / 10).toFixed(1) : "";
   const meta = [format || "TV", seasonYear || status || "Anime"];
-  return `<div class="anime-card">
+  return `<div class="anime-card" data-anime-id="${esc(String(id))}">
     <div class="card-poster-wrap">
-      ${rating ? `<div class="card-badges-top"><span class="score-badge">★ ${rating}</span></div>` : ""}
+      <div class="card-badges-top">${rating ? `<span class="score-badge">★ ${rating}</span>` : ""}<span class="dub-badge" data-dub-badge hidden>DUB</span></div>
       <img src="${esc(img)}" alt="${esc(name)} poster" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/static/brand/camanime-icon.svg'">
       <div class="card-hover-actions"><div class="card-action-row">
         <a class="card-btn-play" href="/anime/${id}"><i class="fas fa-circle-info" aria-hidden="true"></i> Episode details</a>

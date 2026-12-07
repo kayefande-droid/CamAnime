@@ -12,7 +12,7 @@
 import { head } from "./pages.js";
 import { esc, BRAND } from "./util.js";
 
-const CSS_VERSION = "20261207-guides";
+const CSS_VERSION = "20261207-sched";
 
 /** Slice a rail into pages of 48, opening on the page holding `focus`. */
 function pagerOf(items, requested, focus, size = 48) {
@@ -225,6 +225,11 @@ ${watchHeader(anime, epNum, name)}
                     ${nextEp
                       ? `<a id="nextEpBtn" href="/watch/${anime.id}/${nextEp}?audio=${audio}" class="ctrl-btn">Next Ep <i class="fas fa-step-forward"></i></a>`
                       : `<a id="nextEpBtn" href="#" class="ctrl-btn disabled" aria-disabled="true">Next Ep <i class="fas fa-step-forward"></i></a>`}
+                    <span class="ctrl-btn audio-switch" role="group" aria-label="Audio track" id="audioSwitch">
+                        <span class="audio-switch-label">Audio</span>
+                        <a class="audio-opt${audio === "sub" ? " active" : ""}" data-audio="sub" href="/watch/${anime.id}/${epNum}?audio=sub" aria-pressed="${audio === "sub"}">SUB</a>
+                        <a class="audio-opt${audio === "dub" ? " active" : ""}" data-audio="dub" href="/watch/${anime.id}/${epNum}?audio=dub" aria-pressed="${audio === "dub"}">DUB</a>
+                    </span>
                     <span class="ctrl-btn" style="cursor:default;gap:.35rem" title="HLS adapts inside the provider's published renditions; MP4 plays at its published resolution">
                         <i class="fas fa-sliders-h"></i>
                         <select id="qualitySel" aria-label="Playback quality" data-anime-id="${anime.id}" style="background:transparent;border:0;color:inherit;font:inherit;font-weight:700;cursor:pointer">
@@ -392,6 +397,20 @@ ${siteFooter}
       subRow.appendChild(b);
     });
     dubRow.hidden = !dubs.length;
+    // The switch reflects what this episode actually publishes: a title with no
+    // English track has its DUB option disabled rather than leading to an empty
+    // page, and either link is a real reload of the other audio's servers.
+    var switchBox = document.getElementById("audioSwitch");
+    if (switchBox) {
+      switchBox.querySelectorAll(".audio-opt").forEach(function (a) {
+        var wants = a.getAttribute("data-audio");
+        var present = wants === "dub" ? dubs.length > 0 : subs.length > 0;
+        a.classList.toggle("unavailable", !present);
+        a.setAttribute("aria-disabled", present ? "false" : "true");
+        if (!present) a.removeAttribute("href");
+        else a.setAttribute("href", "/watch/" + animeId + "/" + epNum + "?audio=" + wants);
+      });
+    }
     dubs.forEach(function (s) {
       var b = document.createElement("button");
       b.type = "button"; b.className = "server-btn"; b.setAttribute("data-server-id", s.id || s.name || "");
@@ -729,6 +748,17 @@ ${detailsHeader()}
             </div>
             ${nextEp ? `<button type="button" class="btn-outline" id="remindBtn" style="margin-top:.6rem;"><i class="fas fa-bell"></i> <span id="remindText">Remind me about releases</span></button>` : ""}
             ${nextEp && nextAt ? `<p class="release-countdown muted" data-airing-epoch="${nextAt}" data-airing-episode="${nextEp}">Next episode (EP ${nextEp}) airs in <strong class="cd-text">calculating…</strong></p>` : ""}
+            ${(() => {
+              if (nextEp && nextAt) return "";
+              const last = anime.lastAiredEpisode;
+              if (!last || !last.episode) return "";
+              const at = Number(last.airingAt) || 0;
+              const stamp = at
+                ? `aired <time datetime="${new Date(at * 1000).toISOString()}">${new Date(at * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })}</time>`
+                : "is out · the source has not published its air date";
+              const tail = String(anime.status || "") === "RELEASING" ? " · next episode not announced yet" : "";
+              return `<p class="muted" style="font-size:.85rem">Latest episode (EP ${Number(last.episode)}) ${stamp}${tail}</p>`;
+            })()}
             <p class="availability-note">Quality and dub availability are detected per episode from the provider. A missing resolution or dub means the source does not publish it — it is never simulated.</p>
             ${ratingSummary?.average ? `<p class="availability-note">Community score: <strong>${ratingSummary.average}/10</strong> from ${ratingSummary.count} rating${ratingSummary.count === 1 ? "" : "s"}.</p>` : ""}
         </div>

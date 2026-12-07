@@ -6,6 +6,8 @@ import { card } from "./catalog.js";
 const THEME_GUARD = `<script>try{var t=localStorage.getItem('camanime-theme');if(['midnight','light','vibrant','sakura','forest','obsidian','neo','tokyo'].indexOf(t)===-1)t='midnight';document.documentElement.setAttribute('data-theme',t);}catch(e){}</script>`;
 const LAYOUT_GUARD = `<script>try{var l=localStorage.getItem('camanime-layout');if(['classic','cinema','compact','minimal','wide','magazine','wall'].indexOf(l)===-1)l='classic';document.documentElement.setAttribute('data-layout',l);}catch(e){}</script>`;
 
+const CARD_BADGE_SCRIPT = "/static/js/dub-badges.js?v=20261207";
+
 export function head(title, desc, opts = {}) {
   return `<!DOCTYPE html>
 <html lang="en"><head>
@@ -38,8 +40,13 @@ export function head(title, desc, opts = {}) {
 <!-- Same faces as the Render templates, so the shared stylesheets compute
      identical type on both hosts. Font Awesome is the icon set those
      templates use for card badges and nav items. -->
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+<!-- Third-party stylesheets load at high priority but do not block the first
+     paint: the hero text renders in the fallback face immediately and swaps
+     when the webfont lands, which keeps LCP off the network chain. -->
+<link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet"></noscript>
+<link rel="preload" as="style" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" onload="this.onload=null;this.rel='stylesheet'">
+<noscript><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="/static/css/base.css?v=20261116-ep">
 <link rel="stylesheet" href="/static/css/sync.css?v=20261112-ink">
 <link rel="stylesheet" href="/static/css/header-layout.css?v=20261114-nav2">
@@ -47,13 +54,14 @@ export function head(title, desc, opts = {}) {
 <link href="/static/css/motion.css?v=20261111-motion3" rel="stylesheet">
 <!-- The Render templates load this on every page; the mirror loads the same
      file so the two hosts cannot drift in home-page styling. -->
-<link rel="stylesheet" href="/static/css/home.css?v=20261116-home">
+<link rel="stylesheet" href="/static/css/home.css?v=20261207-dub">
 <script src="/static/js/site.js?v=20261111-scroll" defer></script>
-<script src="/static/js/motion.js?v=20261111-motion3" defer></script>
+<script src="/static/js/motion.js?v=20261207-reveal" defer></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/hls.js/1.5.17/hls.min.js" defer></script>
 <script src="/static/js/release-schedule.js?v=20261111-sched2" defer></script>
 ${THEME_GUARD}
 ${LAYOUT_GUARD}
+${(opts.preload || []).map((p) => `<link rel="preload" as="image" href="${p.href}" fetchpriority="${p.priority || "high"}"${p.media ? ` media="${p.media}"` : ""}>`).join("\n")}
 ${(opts.styles || []).map((href) => `<link rel="stylesheet" href="${href}">`).join("\n")}
 ${(opts.scripts || []).map((src) => `<script src="${src}" defer></script>`).join("\n")}
 </head><body>`;
@@ -172,8 +180,24 @@ export function homePage(grids, userName) {
   // two home pages behave alike instead of the mirror freezing on one poster.
   const trending = grids.trending || [];
   // Same rule the origin uses, so both home pages rotate the same titles.
-  const withBanner = trending.filter((a) => a.bannerImage);
-  const heroItems = (withBanner.length ? withBanner : trending).slice(0, 6);
+  // The hero rotates once a day rather than on every request: a date-seeded
+  // shuffle across the whole rail means the slides differ tomorrow while the
+  // page stays cacheable (and identical) for everyone within the day. Only
+  // titles with real artwork are eligible, so no slide can render blank.
+  const pool = trending.filter((a) => a.bannerImage || a.coverImage?.extraLarge || a.coverImage?.large);
+  const day = new Date().toISOString().slice(0, 10);
+  let seed = 7;
+  for (const ch of day) seed = (seed * 31 + ch.charCodeAt(0)) % 2147483647;
+  const rand = () => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed / 2147483648;
+  };
+  const shuffled = pool.slice();
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  const heroItems = (shuffled.length ? shuffled : trending).slice(0, 6);
   const heroMetaOf = (a) => [
     a?.averageScore ? `<span class="meta-pill gold"><i class="fas fa-star" aria-hidden="true"></i> ${(a.averageScore / 10).toFixed(1)}</span>` : "",
     a?.format ? `<span class="meta-pill">${esc(a.format)}</span>` : "",
@@ -266,7 +290,18 @@ export function homePage(grids, userName) {
     ${section("New releases", "Everything released most recently, newest first", grids.airing || [])}
     ${section("Timeless classics", "The highest-rated anime of all time", grids.classics || [])}
   `;
-  return chrome("Watch anime free", "CamAnime on Cloudflare: trending anime, search, watch pages and the community forum.", userName, inner, "home");
+  const heroLead = heroItems[0];
+  const heroLeadImg = heroLead
+    ? heroLead.bannerImage || heroLead.coverImage?.extraLarge || heroLead.coverImage?.large || ""
+    : "";
+  return chrome(
+    "Watch anime free",
+    "CamAnime on Cloudflare: newest episodes, releases and classics, with search, watch pages and the community forum.",
+    userName,
+    inner,
+    "home",
+    heroLeadImg ? { preload: [{ href: heroLeadImg }], scripts: [CARD_BADGE_SCRIPT] } : { scripts: [CARD_BADGE_SCRIPT] },
+  );
 }
 
 /** A single titled card grid, shared by the header filters and genre strip. */
@@ -284,7 +319,7 @@ function browseGrid(label, subtitle, items, userName) {
         ? `<div class="anime-grid">${items.map(card).join("")}</div>`
         : `<div class="discovery-empty">No titles answered for this filter right now.</div>`}
     </section>`;
-  return chrome(label, `${label} streaming on CamAnime.`, userName, inner, "browse");
+  return chrome(label, `${label} streaming on CamAnime.`, userName, inner, "browse", { scripts: [CARD_BADGE_SCRIPT] });
 }
 
 /** TV / movie browse view for the filters the Render header exposes. */
@@ -320,7 +355,7 @@ export function searchGrid(q, items, userName) {
       ${items.length ? `<div class="anime-grid">${items.map(card).join("")}</div>` :
         `<div class="discovery-empty">No results for “${esc(q)}”. Try an English/romaji title.</div>`}
     </section>`;
-  return chrome(`Search ${q}`, `Search results for ${q} on CamAnime.`, userName, inner, "browse");
+  return chrome(`Search ${q}`, `Search results for ${q} on CamAnime.`, userName, inner, "browse", { scripts: [CARD_BADGE_SCRIPT] });
 }
 
 /** Episode cards rendered per page on a rail. AniList titles can run past a
@@ -389,6 +424,7 @@ export function detailsPage(anime, ratingSummary, user, eps) {
         <p>${anime.title.native ? esc(anime.title.native) : ""} ${anime.format ? "· " + esc(anime.format) : ""} ${anime.status ? "· " + esc(anime.status) : ""} ${anime.seasonYear ? "· " + anime.seasonYear : ""}</p>
         <p class="muted">${anime.averageScore ? `AniList score ${anime.averageScore}% · ` : ""}${(anime.genres || []).join(", ") || ""}</p>
         ${anime.nextAiringEpisode ? `<div class="release-countdown" data-airing-epoch="${Number(anime.nextAiringEpisode.airingAt) || 0}" data-airing-episode="${esc(String(anime.nextAiringEpisode.episode ?? ""))}"><p class="muted">Next episode (EP ${esc(String(anime.nextAiringEpisode.episode ?? "?"))}) airs in <strong class="cd-text">${Math.max(0, Math.ceil((anime.nextAiringEpisode.airingAt - Math.floor(Date.now() / 1000)) / 60))} min</strong></p><noscript>Countdown needs JavaScript.</noscript></div><script>(function(){var box=document.querySelector(".release-countdown");if(!box)return;var epoch=Number(box.dataset.airingEpoch)||0;var out=box.querySelector(".cd-text");function tick(){var s=epoch-Math.floor(Date.now()/1000);if(s<=0){out.textContent="airing now or aired - checking provider";return;}var d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60),x=s%60;out.textContent=(d?d+"d ":"")+h+"h "+m+"m "+x+"s";}tick();setInterval(tick,1000);})();</script>` : ""}
+        ${!anime.nextAiringEpisode && anime.lastAiredEpisode ? `<p class="muted" style="margin:.4rem 0 0;font-size:.85rem">${Number(anime.lastAiredEpisode.airingAt) > 0 ? `Latest episode (EP ${esc(String(anime.lastAiredEpisode.episode ?? "?"))}) aired <time datetime="${new Date(Number(anime.lastAiredEpisode.airingAt) * 1000).toISOString()}">${esc(new Date(Number(anime.lastAiredEpisode.airingAt) * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }))}</time>` : `Latest episode (EP ${esc(String(anime.lastAiredEpisode.episode ?? "?"))}) is out · the source has not published its air date`}${String(anime.status || "") === "RELEASING" ? " · next episode not announced yet" : ""}</p>` : ""}
         <div id="ca-rating-out">${ratingSummary.average ? `Community score: <strong>${ratingSummary.average}/10</strong> (${ratingSummary.count} ratings)` : "No community ratings yet."}</div>
         <div class="hero-ctas">
           <a class="btn-primary" href="/watch/${anime.id}/1">Watch Episode 1</a>

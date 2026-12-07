@@ -42,8 +42,18 @@
     }
   }
 
+  // Safety net: a section is never left invisible. Deep links, restored scroll
+  // positions and environments where the observer never fires used to leave
+  // rails hidden; after this the rest of the page is simply shown.
+  function revealAll() {
+    var hidden = document.querySelectorAll('.ca-reveal:not(.ca-in)');
+    for (var i = 0; i < hidden.length; i++) hidden[i].classList.add('ca-in');
+  }
+
   function ready() {
     scan(document);
+    window.setTimeout(revealAll, 2200);
+    window.addEventListener('hashchange', revealAll);
     // Catalogue rows and rails fill in after load; pick new cards up quietly.
     if ('MutationObserver' in window) {
       var pending = null;

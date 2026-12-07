@@ -554,6 +554,19 @@
             align-items: center;
             gap: 0.25rem;
         }
+        .dub-badge {
+            background: rgba(8, 123, 255, 0.92);
+            color: #fff;
+            padding: 0.22rem 0.5rem;
+            border-radius: 6px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            display: inline-flex;
+            align-items: center;
+        }
+        .dub-badge[hidden] { display: none; }
         .card-hover-actions {
             position: absolute;
             inset: 0;

@@ -310,13 +310,23 @@ export async function warmEpisode(env, id, ep, audio = "sub") {
  * Unknown answers are omitted instead of reported as "no dub" so the app
  * never hides a dub it has not checked.
  */
-export async function dubAvailability(ids) {
+export async function dubAvailability(ids, opts = {}) {
   const availability = {};
   const missing = [];
   for (const id of ids) {
     const cached = await readDubCache(id);
     if (cached) availability[String(id)] = cached;
     else missing.push(id);
+  }
+  // Cards only stamp what the server already knows, so a home page never waits
+  // on 24 provider probes just to draw a badge.
+  if (opts.cachedOnly) {
+    // Same envelope as the full answer, so one client parser handles both.
+    return {
+      status: "success",
+      availability,
+      note: "cached flags only; unchecked titles are omitted, not reported as undubbed.",
+    };
   }
 
   if (missing.length) {
@@ -430,6 +440,11 @@ async function animeDetailsLive(id) {
     synonyms: (m.synonyms || []).filter(Boolean),
     seasons,
     next_airing: m.nextAiringEpisode || null,
+    last_aired: null,
+    // Clients other than this app also need the released episode count; when
+    // the catalogue has no final total, the published index is the evidence.
+    episode_count: Number(m.episodes) || (m.streamingEpisodes || []).length || null,
+    latest_ep: (m.streamingEpisodes || []).length || null,
     streaming_metadata: (m.streamingEpisodes || []).map((se, i) => ({
       episode: i + 1,
       title: se.title || `Episode ${i + 1}`,
@@ -468,9 +483,17 @@ export async function animeDetails(id) {
       title_romaji: base.romaji,
       synonyms: [],
       seasons: [],
-      next_airing: null,
+      next_airing: media.nextAiringEpisode || null,
+      // Kitsu often has no airdate for a brand-new show; the published episode
+      // count is still real, so the app can say "EP 22 is out".
+      last_aired: media.lastAiredEpisode ||
+        ((media.streamingEpisodes || []).length
+          ? { episode: (media.streamingEpisodes || []).length, airingAt: null }
+          : null),
       // backupDetails fills this from Kitsu's episode index; an empty list here
       // used to drop the whole episode guide for every block-served title.
+      episode_count: Number(base.episodes) || (media.streamingEpisodes || []).length || null,
+      latest_ep: (media.streamingEpisodes || []).length || null,
       streaming_metadata: (media.streamingEpisodes || []).map((se, i) => ({
         episode: i + 1,
         title: se.title || `Episode ${i + 1}`,
@@ -754,7 +777,7 @@ async function routeLocal(env, request, url, parts) {
     if (!ids.length) return json({ error: "Provide at least one anime id." }, 400);
     if (ids.some((id) => id <= 0)) return json({ error: "Anime ids must be positive." }, 400);
     if (ids.length > 24) return json({ error: "Ask for at most 24 anime ids per call." }, 400);
-    return json(await dubAvailability([...new Set(ids)]), 200, {
+    return json(await dubAvailability([...new Set(ids)], { cachedOnly: url.searchParams.get("cached") === "1" }), 200, {
       "cache-control": "public, max-age=900, stale-while-revalidate=3600",
     });
   }

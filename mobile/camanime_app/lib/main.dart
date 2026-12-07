@@ -17,6 +17,7 @@ import 'core/background_notifications.dart';
 import 'core/version_gate.dart';
 import 'core/app_notifications.dart';
 import 'core/app_config.dart';
+import 'core/episode_count.dart';
 import 'core/firebase_boot.dart';
 import 'core/push.dart';
 import 'core/cam_ui.dart';
@@ -3192,32 +3193,54 @@ class _DetailScreenState extends State<DetailScreen> {
 
   /// Episodes that actually exist, from the website's own count.
   ///
-  /// A still-airing series must never be numbered up to AniList's planned
-  /// total: that would draw rows for episodes that have not aired. The aired
-  /// count (`latest_ep`, else the next episode minus one) is the ceiling, and
-  /// when even that is unknown the board stays empty instead of inventing
-  /// rows.
-  int get totalEps {
-    final aired = int.tryParse('${info['latest_ep'] ?? ''}') ?? 0;
-    // The detail payload sends the next episode as a bare number; older
-    // responses sent the AniList object. Accept both without guessing.
-    final rawNext = info['next_airing_episode'];
-    final next = int.tryParse(rawNext is Map
-            ? '${rawNext['episode'] ?? ''}'
-            : '${rawNext ?? ''}') ??
-        0;
-    final status = '${info['status'] ?? ''}'.toLowerCase();
-    final airing = status.contains('releas') || status.contains('airing');
-    final reported = int.tryParse(
-            '${info['episode_count'] ?? info['total_episodes'] ?? ''}') ??
-        0;
+  /// Rows come from the shared rule in `core/episode_count.dart`: an airing
+  /// series is capped at what has actually been released, and the catalogue's
+  /// own published episode list counts as evidence — the previous version only
+  /// trusted `latest_ep` / `next_airing_episode`, which the Cloudflare payload
+  /// does not send for an ongoing show, so the board stayed empty even with 22
+  /// real episodes in the response.
+  int get totalEps => episodesToShow(info);
 
-    int clampCount(int n) => n > 500 ? 500 : (n > 0 ? n : 0);
-    if (airing) {
-      final confirmed = aired > 0 ? aired : (next > 1 ? next - 1 : 0);
-      return clampCount(confirmed);
+  /// Airing line: the next episode's countdown when the catalogue publishes
+  /// one, otherwise the last released episode. A date is never invented — a
+  /// brand-new show whose source has no airdate says exactly that.
+  String? get airingText {
+    final next = info['next_airing'];
+    if (next is Map) {
+      final at = int.tryParse('${next['airing_at'] ?? next['airingAt'] ?? ''}') ?? 0;
+      if (at > 0) {
+        final when = DateTime.fromMillisecondsSinceEpoch(at * 1000);
+        if (when.isAfter(DateTime.now())) {
+          return 'Next: EP ${next['episode'] ?? '?'} · ${_relativeTime(when)}';
+        }
+      }
     }
-    return clampCount(reported > 0 ? reported : aired);
+    final last = info['last_aired'];
+    if (last is Map) {
+      final ep = last['episode'];
+      final at = int.tryParse('${last['airing_at'] ?? last['airingAt'] ?? ''}') ?? 0;
+      if (at > 0) {
+        final when = DateTime.fromMillisecondsSinceEpoch(at * 1000);
+        return 'Latest: EP $ep aired ${_shortDate(when)}';
+      }
+      if (ep != null) {
+        return 'Latest: EP $ep is out · the source has not published its air date';
+      }
+    }
+    return null;
+  }
+
+  static String _relativeTime(DateTime when) {
+    final diff = when.difference(DateTime.now());
+    if (diff.inDays > 0) return 'in ${diff.inDays}d ${diff.inHours % 24}h';
+    if (diff.inHours > 0) return 'in ${diff.inHours}h ${diff.inMinutes % 60}m';
+    return 'in ${diff.inMinutes.clamp(1, 59)}m';
+  }
+
+  static String _shortDate(DateTime when) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final local = when.toLocal();
+    return '${local.day} ${months[local.month - 1]} ${local.year}';
   }
 
   /// Real related seasons/series for this anime, straight from the catalogue.
@@ -4078,6 +4101,21 @@ class _DetailScreenState extends State<DetailScreen> {
                         if (info['stats'] is Map) ...[
                           const SizedBox(height: 12),
                           _WatchStats(stats: info['stats'] as Map),
+                        ],
+                        if (airingText != null) ...[
+                          const SizedBox(height: 12),
+                          Row(children: [
+                            const Icon(Icons.schedule_rounded,
+                                size: 15, color: CamColors.inkDim),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                airingText!,
+                                style: const TextStyle(
+                                    fontSize: 12.5, color: CamColors.inkDim),
+                              ),
+                            ),
+                          ]),
                         ],
                         const SizedBox(height: 16),
                         _ActionRow(

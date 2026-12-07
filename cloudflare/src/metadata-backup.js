@@ -93,6 +93,17 @@ const STATUSES = {
 };
 
 /** One Kitsu anime record in the AniList shape the pages and app already read. */
+/**
+ * Kitsu signs original uploads with a 15-minute Backblaze URL. Those expire
+ * while the HTML that embeds them is still cached, and the originals are
+ * multi-megabyte — one of them was the 1.36 MB hero image behind a 3 s LCP.
+ * The CDN variants (media.kitsu.app) are small and stable, so prefer them.
+ */
+function stableImage(...urls) {
+  const list = urls.filter((u) => typeof u === "string" && /^https?:\/\//.test(u));
+  return list.find((u) => !/X-Amz-Signature/i.test(u)) || list[0] || "";
+}
+
 export function toMedia(item, anilistId) {
   const attrs = item?.attributes || {};
   const titles = attrs.titles || {};
@@ -115,12 +126,14 @@ export function toMedia(item, anilistId) {
       native: titles.ja_jp || "",
     },
     coverImage: {
-      extraLarge: poster.large || poster.original || "",
-      large: poster.large || poster.original || "",
-      medium: poster.medium || poster.small || "",
+      extraLarge: stableImage(poster.large, poster.original, cover.large),
+      large: stableImage(poster.large, poster.original, cover.large),
+      medium: stableImage(poster.medium, poster.small, poster.large),
       color: null,
     },
-    bannerImage: cover.large || cover.original || null,
+    // Banner art is decorative and gets preloaded on the home hero, so it must
+    // be a small stable URL: the poster CDN variant, not a signed original.
+    bannerImage: stableImage(cover.large, cover.original, poster.large) || null,
     format: FORMATS[subtype] || "TV",
     status: STATUSES[String(attrs.status || "").toLowerCase()] || "FINISHED",
     season: null,
@@ -318,7 +331,8 @@ async function kitsuEpisodes(kitsuId, want) {
   const size = 20;
   const pages = Math.max(1, Math.min(5, Math.ceil((want || 24) / size)));
   const now = Math.floor(Date.now() / 1000);
-  const out = [];
+  const aired = [];
+  const scheduled = [];
   for (let page = 1; page <= pages; page++) {
     const payload = await kitsu(
       `/anime/${kitsuId}/episodes?page%5Blimit%5D=${size}&page%5Boffset%5D=${(page - 1) * size}&sort=number`,
@@ -327,35 +341,52 @@ async function kitsuEpisodes(kitsuId, want) {
     for (const row of rows) {
       const attrs = row?.attributes || {};
       const airtime = Date.parse(attrs.airdate || "");
-      if (Number.isFinite(airtime) && airtime / 1000 > now) continue;
-      out.push({
-        n: Number(attrs.number) || out.length + 1,
+      const at = Number.isFinite(airtime) ? Math.floor(airtime / 1000) : null;
+      const n = Number(attrs.number) || aired.length + 1;
+      if (at && at > now) {
+        // A scheduled episode is never listed as watchable, but its airtime is
+        // exactly what the "next episode" countdown needs.
+        scheduled.push({ n, at });
+        continue;
+      }
+      aired.push({
+        n,
         title: attrs.canonicalTitle || attrs.titles?.en || "",
         thumbnail: attrs.thumbnail?.original || attrs.thumbnail?.large || "",
+        at,
       });
     }
     const count = Number(payload?.meta?.count) || 0;
-    if (!rows.length || out.length >= count) break;
+    if (!rows.length || aired.length >= count) break;
   }
-  return out;
+  scheduled.sort((a, b) => a.at - b.at);
+  return { aired, next: scheduled[0] || null };
 }
 
 /** Fill the episode guide from the Kitsu index when the card carries none. */
 async function withEpisodes(media, kitsuId) {
   if (!kitsuId || (media.streamingEpisodes || []).length) return media;
-  const eps = await kitsuEpisodes(kitsuId, Math.max(Number(media.episodes) || 0, 24));
-  if (!eps.length) return media;
+  const { aired, next } = await kitsuEpisodes(kitsuId, Math.max(Number(media.episodes) || 0, 24));
+  if (!aired.length && !next) return media;
+  const last = aired[aired.length - 1] || null;
   return {
     ...media,
+    // Airing schedule: clients show "next episode in …" for an ongoing show and
+    // the last aired date when there is nothing scheduled.
+    nextAiringEpisode: media.nextAiringEpisode || (next ? { episode: next.n, airingAt: next.at } : null),
+    // The air date itself is often missing on Kitsu for a brand-new show; the
+    // episode number is still real, so clients can say "EP 22 is out" instead of
+    // inventing a timestamp.
+    lastAiredEpisode: last ? { episode: last.n, airingAt: last.at || null } : null,
     // The page renders one entry per streamingEpisodes entry, so the index
     // length is what makes the episode grid appear at all.
-    streamingEpisodes: eps.map((ep) => ({
+    streamingEpisodes: aired.map((ep) => ({
       title: ep.title || `Episode ${ep.n}`,
       thumbnail: ep.thumbnail,
       url: "",
       site: "kitsu",
     })),
-    episodes: Math.max(Number(media.episodes) || 0, eps.length),
+    episodes: Math.max(Number(media.episodes) || 0, aired.length),
   };
 }
 

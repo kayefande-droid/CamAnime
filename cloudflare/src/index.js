@@ -91,15 +91,21 @@ export function alertWebhook(env, ctx, kind, message, detail = "") {
   const last = _alertSent.get(kind) || 0;
   if (Date.now() - last < throttleMs) return false;
   _alertSent.set(kind, Date.now());
+  // Discord rejects a payload without `content`, Slack needs `text`; the
+  // generic shape is kept for anything else so one URL of either kind works.
+  const text = `[CamAnime edge] ${message}${detail ? ` — ${String(detail).slice(0, 1200)}` : ""}`;
+  const body = /discord(app)?\.com\/api\/webhooks/i.test(hook)
+    ? { content: text.slice(0, 1900) }
+    : {
+        text,
+        kind,
+        message,
+        detail: String(detail).slice(0, 1500),
+      };
   const post = fetch(hook, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({
-      text: `[CamAnime edge] ${message}`,
-      kind,
-      message,
-      detail: String(detail).slice(0, 1500),
-    }),
+    body: JSON.stringify(body),
   }).catch((err) =>
     console.error(JSON.stringify({ message: "alert webhook failed", error: String(err) })),
   );
@@ -177,6 +183,17 @@ export async function prewarm(env, ctx) {
   return { pages, titles: rows.length };
 }
 
+/** Cache dub flags for the titles the home page shows. */
+async function warmHomeDubs() {
+  const grids = await homeGrids();
+  // Eight, not the whole rail: each uncached id costs several provider
+  // subrequests and a cron invocation has a hard subrequest budget.
+  const ids = [...new Set([...(grids.trending || []), ...(grids.airing || [])].map((a) => Number(a?.id)).filter((id) => id > 0))]
+    .slice(0, 8);
+  if (!ids.length) return;
+  await mobile.dubAvailability(ids);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const response = withSecurityHeaders(await handle(request, env, ctx));
@@ -201,6 +218,13 @@ export default {
       ctx.waitUntil(
         prewarm(env, ctx).catch((err) =>
           console.error(JSON.stringify({ message: "prewarm failed", error: String(err) })),
+        ),
+      );
+      // And the dub flags the home cards badge from, so a visitor never pays
+      // for a provider probe just to see whether a title has English audio.
+      ctx.waitUntil(
+        warmHomeDubs().catch((err) =>
+          console.error(JSON.stringify({ message: "dub warm failed", error: String(err) })),
         ),
       );
       return;
@@ -658,6 +682,7 @@ async function apiRoutes(request, env, url, path) {
   }
   if (p1 === "admin" && p2 === "upload" && method === "POST") return api.uploadFile(env, request);
   if (p1 === "admin" && p2 === "data") return api.adminData(env, request);
+  if (p1 === "admin" && p2 === "alert-test" && method === "POST") return api.alertTest(env, request);
 
   // Streaming proxy: Range-safe media + HLS playlist rewrite (host-allowlisted).
   if (p1 === "proxy" && p2 === "media") return api.proxyMedia(env, request);

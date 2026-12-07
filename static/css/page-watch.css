@@ -443,3 +443,19 @@
         body.page-watch .now-playing-info { flex-wrap: wrap; }
         body.page-watch .now-playing-info > div { flex: 1 1 220px; min-width: 0; }
         body.page-watch .transport-actions { justify-content: flex-start; }
+
+/* Real SUB / DUB track switch: each option reloads the watch page with that
+   audio, so the server list and the player both change. A title whose current
+   episode publishes no English track has the option disabled, never faked. */
+.audio-switch { gap: .15rem; padding: .2rem .3rem .2rem .6rem; }
+.audio-switch-label { font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); margin-right: .15rem; }
+.audio-switch .audio-opt {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 3rem; padding: .28rem .55rem; border-radius: 7px;
+    font-family: 'JetBrains Mono', monospace; font-size: .72rem; font-weight: 700;
+    color: var(--text-secondary); text-decoration: none;
+    border: 1px solid transparent;
+}
+.audio-switch .audio-opt:hover { color: var(--text-primary); border-color: var(--line, rgba(255,255,255,.16)); }
+.audio-switch .audio-opt.active { background: var(--accent); color: #0b0b10; border-color: transparent; }
+.audio-switch .audio-opt.unavailable { opacity: .38; cursor: not-allowed; }

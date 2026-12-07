@@ -266,6 +266,47 @@ export async function adminData(env, request) {
   });
 }
 
+/**
+ * Admin-only: prove the alert webhook reaches its destination.
+ *
+ * Without this, an unset or mistyped ALERT_WEBHOOK is only discovered on the
+ * day something actually breaks — which is the day it matters.
+ */
+export async function alertTest(env, request) {
+  const { user, denied } = await requireAdmin(env, request);
+  if (denied) return json({ error: "Admin only." }, 403);
+  const hook = String(env.ALERT_WEBHOOK || "").trim();
+  if (!hook) {
+    return json(
+      {
+        configured: false,
+        error: "ALERT_WEBHOOK is not set on this deployment.",
+        hint: "npx wrangler secret put ALERT_WEBHOOK (a Slack or Discord webhook URL), then redeploy.",
+      },
+      400,
+    );
+  }
+  const text = `[CamAnime edge] test alert from ${user?.email || "admin"} — alerts are wired up.`;
+  const body = /discord(app)?\.com\/api\/webhooks/i.test(hook)
+    ? { content: text }
+    : { text, kind: "test", message: text, detail: "" };
+  let status = 0;
+  let ok = false;
+  try {
+    const res = await fetch(hook, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(8000),
+    });
+    status = res.status;
+    ok = res.ok;
+  } catch (err) {
+    return json({ configured: true, ok: false, error: String(err) }, 502);
+  }
+  return json({ configured: true, ok, status, target: hook.replace(/^(.*\/\/)[^/]+/, "$1<host>") }, ok ? 200 : 502);
+}
+
 export async function announcementPost(env, request) {
   const { user, denied } = await requireAdmin(env, request);
   if (denied) return json({ error: "Admin only." }, 403);
