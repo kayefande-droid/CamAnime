@@ -150,6 +150,34 @@ List<EpisodeSource> episodeSourcesFromBundle(
   return sources;
 }
 
+/// One provider embed page the backend resolved for an episode.
+///
+/// Embeds cannot play in the native player, but they are still real servers.
+/// The detail screen offers every one of them when no direct MP4/HLS source
+/// exists, instead of silently using the first and hiding the backups.
+class ProviderEmbed {
+  final String name;
+  final String url;
+
+  const ProviderEmbed({required this.name, required this.url});
+}
+
+/// Every embed page in an episode bundle, in the backend's server order.
+List<ProviderEmbed> providerEmbedsFromBundle(Map bundle) {
+  final out = <ProviderEmbed>[];
+  final seen = <String>{};
+  for (final raw in (bundle['servers'] as List?) ?? const []) {
+    if (raw is! Map) continue;
+    if ((raw['playback_mode'] ?? '').toString() != 'iframe') continue;
+    final url = (raw['embed_url'] ?? raw['stream_url'] ?? '').toString();
+    if (!url.startsWith('http') || !seen.add(url)) continue;
+    final name =
+        (raw['name'] ?? raw['provider'] ?? 'Provider player').toString();
+    out.add(ProviderEmbed(name: name, url: url));
+  }
+  return out;
+}
+
 /// One downloadable file the backend resolved for an episode.
 ///
 /// Only direct video files are listed: HLS playlists and provider landing

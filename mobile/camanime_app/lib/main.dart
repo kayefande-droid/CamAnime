@@ -30,9 +30,12 @@ import 'screens/library_screen.dart';
 import 'screens/player_screen.dart';
 import 'screens/settings_screen.dart';
 import 'widgets/episode_board.dart';
+import 'widgets/launch_animation.dart';
 
 // ── Release line ───────────────────────────────────────
 const String appVersion = kAppVersion;
+
+
 
 /// Version and build, shown under Settings → About so an install can always be
 /// identified against the release on the website.
@@ -165,7 +168,11 @@ Future<void> main() async {
 }
 
 class CamAnimeApp extends StatefulWidget {
-  const CamAnimeApp({super.key});
+  const CamAnimeApp({super.key, this.showLaunchAnimation = true});
+
+  /// Off in widget tests so a timed overlay never intercepts their taps.
+  final bool showLaunchAnimation;
+
   @override
   State<CamAnimeApp> createState() => _CamAnimeAppState();
 }
@@ -174,6 +181,10 @@ class _CamAnimeAppState extends State<CamAnimeApp> with WidgetsBindingObserver {
   int tab = 0;
   bool showTutorial = false;
   String themeName = 'midnight';
+
+  /// Branded intro on cold start. The app keeps loading underneath it, so this
+  /// costs the boot no time: it is a curtain over work already happening.
+  late bool _launching = widget.showLaunchAnimation;
   /// Set when an update check finds a newer build, so the app can show an
   /// in-app update-available notice without waiting for the download dialog.
   String? updateAvailable;
@@ -628,6 +639,14 @@ class _CamAnimeAppState extends State<CamAnimeApp> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                  ),
+                ),
+              if (_launching)
+                Positioned.fill(
+                  child: LaunchAnimation(
+                    onDone: () {
+                      if (mounted) setState(() => _launching = false);
+                    },
                   ),
                 ),
             ],
@@ -3147,17 +3166,72 @@ class _DetailScreenState extends State<DetailScreen> {
     ));
   }
 
-  /// First provider embed for an episode, used when no direct MP4/HLS source
-  /// exists (common for the newest season). The provider still plays it; the
-  /// app must not pretend the episode is unavailable.
-  String? _providerEmbed(Map<String, dynamic> bundle) {
-    for (final raw in (bundle['servers'] as List?) ?? const []) {
-      if (raw is! Map) continue;
-      if ((raw['playback_mode'] ?? '').toString() != 'iframe') continue;
-      final url = (raw['embed_url'] ?? raw['stream_url'] ?? '').toString();
-      if (url.startsWith('http')) return url;
-    }
-    return null;
+  /// Provider embeds for an episode, used when no direct MP4/HLS source
+  /// exists (common for the newest season). Every embed is a real backup
+  /// server, so all of them are offered rather than only the first.
+  Future<ProviderEmbed?> _pickProviderEmbed(List<ProviderEmbed> embeds) async {
+    if (embeds.length == 1 || !mounted) return embeds.first;
+    return showModalBottomSheet<ProviderEmbed>(
+      context: context,
+      backgroundColor: CamColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(18, 16, 18, 6),
+              child: Text(
+                'Provider players',
+                style: TextStyle(
+                  color: CamColors.ink,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 18),
+              child: Text(
+                'No direct video file is published for this episode. Pick a provider server — it opens in the in-app browser.',
+                style: TextStyle(
+                  color: CamColors.inkDim,
+                  fontSize: 11.5,
+                  height: 1.45,
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+            for (final embed in embeds)
+              ListTile(
+                dense: true,
+                leading: const Icon(Icons.open_in_new_rounded,
+                    color: CamColors.accent, size: 19),
+                title: Text(
+                  embed.name,
+                  style: const TextStyle(
+                    color: CamColors.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                subtitle: Text(
+                  Uri.tryParse(embed.url)?.host ?? '',
+                  style: const TextStyle(
+                    color: CamColors.inkDim,
+                    fontSize: 10.5,
+                  ),
+                ),
+                onTap: () => Navigator.pop(sheet, embed),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _openProviderEmbed(String url) async {
@@ -3912,13 +3986,15 @@ class _DetailScreenState extends State<DetailScreen> {
     final sources = await _streamSources(ep, bundle);
     if (!mounted) return;
     if (sources.isEmpty) {
-      final embed = _providerEmbed(bundle);
+      final embeds = providerEmbedsFromBundle(bundle);
+      final embed =
+          embeds.isEmpty ? null : await _pickProviderEmbed(embeds);
       if (embed != null) {
         if (mounted) {
           setState(() => dlStatus =
-              'Episode $ep uses a provider player — opening it now.');
+              'Episode $ep uses a provider player — opening ${embed.name}.');
         }
-        await _openProviderEmbed(embed);
+        await _openProviderEmbed(embed.url);
       } else if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
             content: Text('No playable source was returned for this episode. '

@@ -16,6 +16,21 @@ import '../core/mini_player.dart';
 import '../core/models.dart';
 import '../core/player_ratio.dart';
 
+/// Build the controller for a resolved URL.
+///
+/// Native players pick their media source from the URL path, so a playlist
+/// served from `/api/proxy/hls` (no extension) was parsed as a progressive
+/// MP4 and never initialised. The backend now publishes `.m3u8` paths, and
+/// this hint covers older links and provider URLs passed through unchanged.
+VideoPlayerController _controllerFor(String url, bool local) {
+  if (local) return VideoPlayerController.file(File(url));
+  final isHls = url.contains('/api/proxy/hls') || url.contains('.m3u8');
+  return VideoPlayerController.networkUrl(
+    Uri.parse(url),
+    formatHint: isHls ? VideoFormat.hls : null,
+  );
+}
+
 /// Distraction-free player.
 ///
 /// The video is the whole interface: controls appear on a tap and disappear
@@ -299,9 +314,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (!mounted) return;
       if (result.url != null) {
         await _disposePlayback();
-        final controller = widget.localFile
-            ? VideoPlayerController.file(File(result.url!))
-            : VideoPlayerController.networkUrl(Uri.parse(result.url!));
+        final controller = _controllerFor(result.url!, widget.localFile);
         await controller.initialize().timeout(const Duration(seconds: 15));
         if (!mounted) {
           await controller.dispose();
@@ -454,9 +467,7 @@ class _PlayerScreenState extends State<PlayerScreen>
       });
       VideoPlayerController? video;
       try {
-        video = _local
-            ? VideoPlayerController.file(File(urls[i]))
-            : VideoPlayerController.networkUrl(Uri.parse(urls[i]));
+        video = _controllerFor(urls[i], _local);
         await video.initialize().timeout(const Duration(seconds: 15));
         if (!mounted) {
           await video.dispose();

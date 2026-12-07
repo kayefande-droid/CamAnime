@@ -1326,7 +1326,11 @@ export async function episodeBundle({
             provider: "anikoto",
             audio,
             playback_mode: "hls",
-            stream_url: proxy("/api/proxy/hls", { url: stream.m3u8, ref: stream.referer }),
+            // The extension is not cosmetic: Android's ExoPlayer (video_player)
+            // infers the media type from the URL path, so a path with no .m3u8
+            // was treated as a progressive file and failed to initialise even
+            // though the playlist itself was valid.
+            stream_url: proxy("/api/proxy/hls.m3u8", { url: stream.m3u8, ref: stream.referer }),
             raw_url: stream.m3u8,
             download_url: proxy("/api/download/hls", {
               url: stream.m3u8,

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:camanime_app/main.dart';
+import 'package:camanime_app/widgets/launch_animation.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -25,7 +26,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const CamAnimeApp());
+    await tester.pumpWidget(const CamAnimeApp(showLaunchAnimation: false));
     await tester.pump();
 
     await tester.pump(const Duration(seconds: 1));
@@ -39,6 +40,17 @@ void main() {
     expect(find.text('Nothing saved yet'), findsNothing);
   });
 
+  testWidgets('the launch animation hands control back after the intro',
+      (WidgetTester tester) async {
+    var done = false;
+    await tester.pumpWidget(MaterialApp(
+      home: LaunchAnimation(onDone: () => done = true),
+    ));
+    expect(find.byKey(const ValueKey('launch-mark')), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1750));
+    expect(done, isTrue);
+  });
+
   testWidgets('library shows empty state when nothing is downloaded',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(430, 932);
@@ -46,7 +58,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await tester.pumpWidget(const CamAnimeApp());
+    await tester.pumpWidget(const CamAnimeApp(showLaunchAnimation: false));
     await tester.pump();
     await tester.tap(find.text('Library'));
     await tester.pump();

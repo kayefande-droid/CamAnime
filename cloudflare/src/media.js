@@ -680,7 +680,9 @@ export async function route(request, url, parts) {
   const target = url.searchParams.get("url") || "";
   const ref = url.searchParams.get("ref") || "";
 
-  if (p1 === "proxy" && p2 === "hls") {
+  // `.m3u8` keeps native players (ExoPlayer) from mistaking the playlist for
+  // a progressive file; the extensionless path stays for old clients/pages.
+  if (p1 === "proxy" && (p2 === "hls" || p2 === "hls.m3u8")) {
     return proxyPlaylist(target, ref);
   }
 

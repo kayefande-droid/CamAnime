@@ -109,6 +109,37 @@ void main() {
     expect(sources.first.label, contains('1080p'));
   });
 
+  test('every provider embed is offered, not just the first', () {
+    final embeds = providerEmbedsFromBundle({
+      'servers': [
+        {
+          'name': 'Direct',
+          'audio': 'sub',
+          'playback_mode': 'mp4',
+          'stream_url': '/p/1080',
+        },
+        {
+          'name': 'VidLink Ultra (SUB)',
+          'playback_mode': 'iframe',
+          'stream_url': 'https://vidlink.pro/anime/1/1/sub',
+        },
+        {
+          'name': 'VidSrc Pro (SUB)',
+          'playback_mode': 'iframe',
+          'stream_url': 'https://vidsrc.cc/v2/embed/anime/ani1/1/sub',
+        },
+        {
+          'name': 'Duplicate',
+          'playback_mode': 'iframe',
+          'embed_url': 'https://vidlink.pro/anime/1/1/sub',
+        },
+      ],
+    });
+    expect(embeds.map((e) => e.name),
+        ['VidLink Ultra (SUB)', 'VidSrc Pro (SUB)']);
+    expect(embeds.first.url, 'https://vidlink.pro/anime/1/1/sub');
+  });
+
   test('folders group episodes by anime and season', () {
     final tasks = [
       task(title: 'Naruto', season: 'Fall 2007', episode: 2, total: 300),

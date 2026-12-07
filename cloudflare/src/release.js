@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.2";
-export const LATEST_BUILD = 40;
+export const LATEST_VERSION = "2.19.3";
+export const LATEST_BUILD = 41;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,18 +23,19 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "36fec6aa88d5e8341eea96450f9224b1b0daa17bbcd9a10e33299bde4b989592";
+export const APK_SHA256 = "995db1e11054e195130fc7718978ad5458489f5440003f524ec42144bcd7efb3";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
-  "Build 40: long-running series show their real episode count instead of the " +
-  "40-row metadata window (One Piece now lists 1120, not 40), and the episode " +
-  "board keeps every confirmed episode. Next/Prev follow the actual episode " +
-  "number (episode 1 used to link to episode 11), the episode rail opens on " +
-  "the page holding the episode you are watching, and airing titles keep " +
-  "their latest-episode and next-airing line.";
+  "Build 41: HLS streams now play in the app. The proxy publishes its playlist " +
+  "at a .m3u8 path and the player is told it is HLS, so Android no longer " +
+  "parses the playlist as a video file and fails — the reason the website " +
+  "streamed while the app did not. Every server the backend resolves is used, " +
+  "provider players are offered when no direct file exists, genre browsing " +
+  "loads again, and the app opens with a branded launch animation instead of " +
+  "a blank loading screen.";
 
 export const WORKER_ORIGIN = "https://camanjme.camanime.workers.dev";
 

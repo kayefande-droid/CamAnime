@@ -220,10 +220,11 @@ const SOURCE_TTL_SECONDS = 15 * 60;
 const SOURCE_MEMO = new Map();
 const SOURCE_INFLIGHT = new Map();
 
-// v2: the bundle now survives a suspended Render, and the version segment
-// retires bundles cached before the provider set was fixed.
+// v3: HLS sources now point at `/api/proxy/hls.m3u8` so native players pick
+// the HLS media source. The version segment retires any cached bundle that
+// still carries the extensionless path (which ExoPlayer parsed as an MP4).
 function sourceCacheUrl(id, ep, audio) {
-  return new Request(`https://ca-cache.internal/v2/episode-sources/${id}/${ep}?audio=${audio}`);
+  return new Request(`https://ca-cache.internal/v3/episode-sources/${id}/${ep}?audio=${audio}`);
 }
 
 async function readSourceCache(id, ep, audio) {
@@ -266,7 +267,7 @@ export async function cachedEpisodeSources(env, id, ep, audio = "sub") {
   const cached = await readSourceCache(id, n, audio);
   if (cached) return cached;
 
-  const key = `${id}:${n}:${audio}`;
+  const key = `v3:${id}:${n}:${audio}`;
 
   // D1 keeps a resolved bundle for a day, so an edge eviction or a suspended
   // Render does not send the next visitor back through the scrapers.
@@ -546,10 +547,31 @@ export async function animeDetails(id) {
  * pages are offered instead — a URL is never invented.
  */
 export async function episodeSources(id, ep, audio = "sub") {
-  const anime = await animeDetails(id);
-  if (!anime) return null;
-
   const n = Math.max(1, ep | 0);
+  let anime = null;
+  try {
+    anime = await animeDetails(id);
+  } catch {
+    // An id the catalogue cannot resolve (or an AniList 403 with no stored
+    // card) used to 500 the endpoint, which the app reports as "could not
+    // reach streaming servers". An empty bundle is the honest answer.
+    anime = null;
+  }
+  if (!anime) {
+    return {
+      anime_id: String(id),
+      anilist_id: Number(id) || 0,
+      episode: n,
+      audio,
+      requested_audio: audio,
+      audio_fallback: false,
+      servers: [],
+      downloads: [],
+      active_server: null,
+      extraction: "unresolved",
+      note: "No catalogue entry for this id, so no provider could be matched.",
+    };
+  }
   const titles = [
     anime.title,
     anime.romaji,
@@ -618,17 +640,48 @@ export async function trailerFor(animeId, title) {
   return { youtube_id: id, source: id ? "anilist-search" : "none" };
 }
 
+// AniList's own genre names, kept as the fallback because its GraphQL 403s on
+// this worker's egress. Without this the app's Browse screen showed a 500 and
+// no genre chips at all.
+const GENRE_FALLBACK = [
+  "Action", "Adventure", "Comedy", "Drama", "Ecchi", "Fantasy", "Horror",
+  "Mahou Shoujo", "Mecha", "Music", "Mystery", "Psychological", "Romance",
+  "Sci-Fi", "Slice of Life", "Sports", "Supernatural", "Thriller",
+];
+
+/** Display name -> Kitsu category slug (Kitsu spells a few differently). */
+const GENRE_SLUGS = {
+  "mahou shoujo": "mahou-shoujo",
+  "sci-fi": "science-fiction",
+  "slice of life": "slice-of-life",
+};
+
 export async function genres() {
-  const data = await al(`query{GenreCollection}`);
-  return Array.isArray(data?.GenreCollection) ? data.GenreCollection : [];
+  try {
+    const data = await al(`query{GenreCollection}`);
+    if (Array.isArray(data?.GenreCollection) && data.GenreCollection.length) {
+      return data.GenreCollection;
+    }
+  } catch {
+    // Blocked egress: answer from the stable list below.
+  }
+  return GENRE_FALLBACK;
 }
 
 export async function genreAnime(slug, limit = 36) {
-  const data = await al(
-    `query($g:String){Page(perPage:${Math.max(1, Math.min(50, limit | 0 || 36))}){media(type:ANIME,genre:$g,isAdult:false,sort:POPULARITY_DESC){${CARD_FIELDS}}}}`,
-    { g: String(slug) }
-  );
-  return (data?.Page?.media || []).map(card);
+  try {
+    const data = await al(
+      `query($g:String){Page(perPage:${Math.max(1, Math.min(50, limit | 0 || 36))}){media(type:ANIME,genre:$g,isAdult:false,sort:POPULARITY_DESC){${CARD_FIELDS}}}}`,
+      { g: String(slug) }
+    );
+    const rows = (data?.Page?.media || []).map(card);
+    if (rows.length) return rows;
+  } catch {
+    // Fall through to the Kitsu category browse.
+  }
+  const key = String(slug || "").trim().toLowerCase();
+  const media = await browseAnime({ genre: GENRE_SLUGS[key] || key, limit });
+  return media.map(card);
 }
 
 /**
