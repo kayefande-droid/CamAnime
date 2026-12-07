@@ -329,7 +329,12 @@ async function hlsDownload(raw, ref, request, { title = "", height = 0 } = {}) {
   // A byte total lets the app draw real progress instead of a spinner. Only an
   // exact, verified sum may claim to be Content-Length; a sampled estimate
   // travels in its own header so a short or long transfer stays visible.
-  const exact = await sumSegmentBytes(segments, ref);
+  // Probing every segment is only safe on short playlists: the probe spends
+  // the request's subrequest budget, and a 370-segment episode then had none
+  // left to actually stream (the download died empty). Long episodes get a
+  // sampled estimate instead.
+  const exact =
+    segments.length <= 40 ? await sumSegmentBytes(segments, ref) : 0;
   const total = exact > 0 ? exact : await estimateSegmentBytes(segments, ref);
   // Workerd drops Content-Length on a streamed body of unknown length, so the
   // total is also published in headers the client can always read.
@@ -343,6 +348,43 @@ async function hlsDownload(raw, ref, request, { title = "", height = 0 } = {}) {
 
   if (request.method === "HEAD") return new Response(null, { status: 200, headers });
 
+  // Fetch the first segment before promising a file. The stream used to open
+  // with 200 and then die in `pull()` when the CDN refused the subrequest,
+  // which the app saved as an empty episode. A real failure must be a real
+  // status so the client can pick another server instead.
+  const segmentHeaders = (originRef) => ({
+    "user-agent": UA,
+    referer: ref || "",
+    origin: originRef,
+    accept: "*/*",
+  });
+  let originOrigin = "";
+  try {
+    originOrigin = ref ? new URL(ref).origin : "";
+  } catch {}
+  let firstRes = null;
+  try {
+    firstRes = await fetch(segments[0], {
+      headers: segmentHeaders(originOrigin),
+      redirect: "follow",
+    });
+  } catch {
+    firstRes = null;
+  }
+  if (!firstRes || !firstRes.ok || !firstRes.body) {
+    console.error(
+      JSON.stringify({
+        message: "first segment unavailable",
+        segment: String(segments[0]),
+        status: firstRes ? firstRes.status : 0,
+      }),
+    );
+    return new Response("This source blocks downloads", {
+      status: 502,
+      headers: cors(),
+    });
+  }
+
   let index = 0;
   const body = new ReadableStream({
     async pull(controller) {
@@ -353,19 +395,12 @@ async function hlsDownload(raw, ref, request, { title = "", height = 0 } = {}) {
       const segment = segments[index];
       index += 1;
       try {
-        let origin = "";
-        try {
-          origin = ref ? new URL(ref).origin : "";
-        } catch {}
-        const res = await fetch(segment, {
-          headers: {
-            "user-agent": UA,
-            referer: ref || "",
-            origin,
-            accept: "*/*",
-          },
-          redirect: "follow",
-        });
+        const res = index === 1 && firstRes
+          ? firstRes
+          : await fetch(segment, {
+              headers: segmentHeaders(originOrigin),
+              redirect: "follow",
+            });
         if (!res.ok) throw new Error(`segment ${res.status}`);
         if (!res.body) throw new Error("segment body missing");
         // Stream the segment through instead of buffering it whole: a few MB

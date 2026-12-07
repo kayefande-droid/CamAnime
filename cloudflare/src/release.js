@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.5";
-export const LATEST_BUILD = 43;
+export const LATEST_VERSION = "2.19.6";
+export const LATEST_BUILD = 44;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,12 +23,19 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "5796fedc40604cdd65e39b90604c3b25570e866caa9228483ecb19296a9c84d7";
+export const APK_SHA256 = "52525069c34dcbfbaca23f9f6a1c896a370366bfe5c9af64fd0cb767e39a4fd7";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
+  "Build 44: downloads actually finish. A full episode is hundreds of HLS " +
+  "segments, and the server spent its whole request budget measuring them " +
+  "before streaming, so every saved episode arrived empty; long episodes are " +
+  "now estimated and streamed in one pass instead. The player also stops " +
+  "dead-ending: when every direct server refuses to initialise it moves on to " +
+  "the provider's own player automatically, and episode rows print the " +
+  "provider title once instead of the episode number twice. " +
   "Build 43: the original CamAnime mark is back, redrawn as vector art with the " +
   "cyan-to-violet gradient from the first logo and a matching gradient wordmark " +
   "in the header and launch intro. The home hero is now an editorial lead story " +

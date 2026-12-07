@@ -357,13 +357,10 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
                             fontSize: 10.5,
                             color: statusColor,
                             fontWeight: FontWeight.w600),
-                      )
-                    else
-                      Text(
-                        'Episode $ep',
-                        style: const TextStyle(
-                            fontSize: 10.5, color: CamColors.inkDim),
                       ),
+                    // The row already prints the episode number, so a second
+                    // "Episode 6" line under it was pure repetition. Only a
+                    // real status (or a real provider title) earns a subtitle.
                     if (watched > 0.01 ||
                         (downloading && task.progress != null))
                       Padding(

@@ -79,6 +79,7 @@ class PlayerScreen extends StatefulWidget {
     this.audio,
     this.dubAvailable,
     this.onAudioSwitch,
+    this.onServerFallback,
   });
 
   final String? animeId;
@@ -88,6 +89,11 @@ class PlayerScreen extends StatefulWidget {
   /// "not checked yet"; false disables the switch and says why.
   final bool? dubAvailable;
   final Future<AudioSwitchResult> Function(String newAudio)? onAudioSwitch;
+
+  /// Last resort when every direct server for this episode refuses to
+  /// initialise: the caller opens the provider's own player instead of leaving
+  /// the viewer on a dead screen. Called at most once per episode load.
+  final Future<void> Function()? onServerFallback;
 
   // -- Deprecated explicitAspect kept for binary compatibility with callers --
 
@@ -158,6 +164,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   int _preferredServer = 0;
   bool _dataSaver = false;
   bool _qualityFallbackTried = false;
+
+  /// The provider player is offered once per episode load, never in a loop.
+  bool _serverFallbackTried = false;
 
   bool _awake = false;
   late bool _local;
@@ -429,6 +438,7 @@ class _PlayerScreenState extends State<PlayerScreen>
     _introSkipped = false;
     _outroHandled = false;
     _qualityFallbackTried = false;
+    _serverFallbackTried = false;
     _urlIndex = 0;
     setState(() {
       _loading = true;
@@ -526,6 +536,22 @@ class _PlayerScreenState extends State<PlayerScreen>
           });
           await _tryUrls();
           return;
+        }
+        // Every direct server refused. Rather than a dead end, hand the
+        // episode to the provider's own player once and keep going.
+        if (!_local && !_serverFallbackTried && widget.onServerFallback != null) {
+          _serverFallbackTried = true;
+          setState(() {
+            _attempt = 'Direct servers refused — opening the provider player…';
+          });
+          _snack('All direct servers failed — switching to the provider player.');
+          try {
+            await widget.onServerFallback!();
+            if (mounted) setState(() => _loading = false);
+            return;
+          } catch (_) {
+            // Fall through to the honest error below.
+          }
         }
         setState(() {
           _loading = false;

@@ -4104,6 +4104,9 @@ class _DetailScreenState extends State<DetailScreen> {
       }
       return;
     }
+    // If every direct server refuses to initialise, the player opens the
+    // provider's own page instead of dead-ending the episode.
+    final fallbackEmbeds = providerEmbedsFromBundle(bundle);
     Navigator.push(
         context,
         MaterialPageRoute(
@@ -4114,6 +4117,9 @@ class _DetailScreenState extends State<DetailScreen> {
                   episode: ep,
                   resume: true,
                   fetchEpisode: _sourceForEpisode,
+                  onServerFallback: fallbackEmbeds.isEmpty
+                      ? null
+                      : () => _openProviderEmbed(fallbackEmbeds.first.url),
                   label:
                       '$title — Ep $ep (${_sourceAudio(bundle).toUpperCase()})',
                   onOpenAnime: _openAnime,
