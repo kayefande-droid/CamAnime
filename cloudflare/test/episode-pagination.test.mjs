@@ -2,6 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { detailsPage, watchPage } from "../src/pages.js";
+import {
+  detailsPage as shellDetailsPage,
+  watchPage as shellWatchPage,
+} from "../src/page-shells.js";
 
 const anime = {
   id: 21,
@@ -50,6 +54,43 @@ test("the watch rail opens around the episode being watched", () => {
   assert.match(pageOne, />1<\/a>/);
   // Paging the rail keeps the player on the current episode.
   assert.match(pageOne, /href="\/watch\/21\/100\?eps=2"/);
+});
+
+test("route strings do not concatenate into the next episode", () => {
+  // /watch/21/1 used to render "Next Ep" as /watch/21/11 because the route
+  // parameter is a string and "1" + 1 is "11".
+  const html = shellWatchPage(
+    { anime, episodes, current: null, epNum: "1" },
+    null,
+  );
+  const next = html.match(/id="nextEpBtn" href="([^"]+)"/);
+  assert.equal(next?.[1], "/watch/21/2?audio=sub");
+});
+
+test("a string episode still opens the rail around itself", () => {
+  const html = shellWatchPage(
+    { anime, episodes, current: null, epNum: "100" },
+    null,
+  );
+  assert.match(html, /Episodes 97–120 of 120/);
+  assert.match(html, /aria-current="page">3<\/span>/);
+});
+
+test("long series size the guide from the confirmed total, not the metadata window", () => {
+  // One Piece returns 40 rows of per-episode metadata but 1115 confirmed
+  // episode numbers; the guide must not stop at 40.
+  const onePiece = {
+    ...anime,
+    episodes: null,
+    streamingEpisodes: Array.from({ length: 40 }, (_, i) => ({ title: `Episode ${i + 1}` })),
+    episodeTotal: 1115,
+  };
+  const first = shellDetailsPage(onePiece, { average: 0, count: 0 }, null, "");
+  const last = shellDetailsPage(onePiece, { average: 0, count: 0 }, null, "24");
+  assert.match(first, /Released episodes \(1115\)/);
+  assert.match(first, /Episodes 1–48 of 1115/);
+  assert.match(last, /Episodes 1105–1115 of 1115/);
+  assert.match(last, /\/watch\/21\/1115"/);
 });
 
 test("a one-page rail renders no pager at all", () => {

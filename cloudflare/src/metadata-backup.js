@@ -327,17 +327,73 @@ export async function seededDetails(id) {
  * the list comes from. Episodes dated in the future are skipped so a scheduled
  * release is never listed as watchable.
  */
+const EPISODE_PAGES_KEPT = 5;
+const EPISODE_TOTAL_TTL = 12 * 60 * 60 * 1000;
+
+function kitsuEpisodePage(kitsuId, offset) {
+  return kitsu(
+    `/anime/${kitsuId}/episodes?page%5Blimit%5D=${PAGE_MAX}&page%5Boffset%5D=${offset}&sort=number`,
+  );
+}
+
+/**
+ * Last episode number Kitsu actually titles.
+ *
+ * `meta.count` overstates long-running series: One Piece's index has 1410 rows
+ * but only ~1115 with a title, the rest are untitled placeholders. The old code
+ * asked for 24 episodes, stopped after 40 and called that "the released list",
+ * so a 1000-episode show advertised 40. The titled rows are contiguous, so a
+ * binary search finds the end in ~8 requests; the answer is cached in D1 for
+ * half a day so a title page does not pay for it on every visit.
+ */
+async function kitsuEpisodeTotal(kitsuId, count) {
+  if (!count) return { total: 0, at: null };
+  if (count <= PAGE_MAX * EPISODE_PAGES_KEPT) return { total: count, at: null };
+  const cacheKey = `kep:${kitsuId}`;
+  const cached = await dbGet(cacheKey);
+  if (cached && cached.count === count && Date.now() - cached.at < EPISODE_TOTAL_TTL) {
+    return { total: cached.total, at: cached.airAt || null };
+  }
+  const pages = Math.ceil(count / PAGE_MAX);
+  let lo = 0;
+  let hi = pages - 1;
+  let lastTitled = 0;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    const rows = (await kitsuEpisodePage(kitsuId, mid * PAGE_MAX))?.data || [];
+    const titled = rows.some(
+      (row) => row?.attributes?.canonicalTitle || row?.attributes?.airdate,
+    );
+    if (titled) {
+      lastTitled = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  const rows = (await kitsuEpisodePage(kitsuId, lastTitled * PAGE_MAX))?.data || [];
+  const numbered = rows.filter((row) => Number.isFinite(Number(row?.attributes?.number)));
+  const total = numbered.length
+    ? Math.max(...numbered.map((row) => Number(row.attributes.number)))
+    : Math.max(1, lastTitled * PAGE_MAX);
+  const lastRow = numbered.find((row) => Number(row.attributes.number) === total) || numbered[numbered.length - 1];
+  const stamp = Date.parse(lastRow?.attributes?.airdate || "");
+  const airAt = Number.isFinite(stamp) ? Math.floor(stamp / 1000) : null;
+  await dbPut(cacheKey, { total, count, airAt, at: Date.now() });
+  return { total, at: airAt };
+}
+
 async function kitsuEpisodes(kitsuId, want) {
-  const size = 20;
-  const pages = Math.max(1, Math.min(5, Math.ceil((want || 24) / size)));
+  const size = PAGE_MAX;
+  const pages = Math.max(1, Math.min(EPISODE_PAGES_KEPT, Math.ceil((want || 24) / size)));
   const now = Math.floor(Date.now() / 1000);
   const aired = [];
   const scheduled = [];
+  let indexCount = 0;
   for (let page = 1; page <= pages; page++) {
-    const payload = await kitsu(
-      `/anime/${kitsuId}/episodes?page%5Blimit%5D=${size}&page%5Boffset%5D=${(page - 1) * size}&sort=number`,
-    );
+    const payload = await kitsuEpisodePage(kitsuId, (page - 1) * size);
     const rows = payload?.data || [];
+    indexCount = Math.max(indexCount, Number(payload?.meta?.count) || 0);
     for (const row of rows) {
       const attrs = row?.attributes || {};
       const airtime = Date.parse(attrs.airdate || "");
@@ -360,24 +416,31 @@ async function kitsuEpisodes(kitsuId, want) {
     if (!rows.length || aired.length >= count) break;
   }
   scheduled.sort((a, b) => a.at - b.at);
-  return { aired, next: scheduled[0] || null };
+  const { total, at } = await kitsuEpisodeTotal(kitsuId, indexCount || aired.length);
+  return { aired, next: scheduled[0] || null, total, airAt: at };
 }
 
 /** Fill the episode guide from the Kitsu index when the card carries none. */
 async function withEpisodes(media, kitsuId) {
   if (!kitsuId || (media.streamingEpisodes || []).length) return media;
-  const { aired, next } = await kitsuEpisodes(kitsuId, Math.max(Number(media.episodes) || 0, 24));
+  const { aired, next, total, airAt } = await kitsuEpisodes(kitsuId, Math.max(Number(media.episodes) || 0, 24));
   if (!aired.length && !next) return media;
   const last = aired[aired.length - 1] || null;
+  const confirmed = Math.max(Number(media.episodes) || 0, Number(total) || 0, aired.length);
   return {
     ...media,
+    // Every episode number the source confirms, including the ones past the
+    // metadata window the grid fetches. Pages size their lists from this.
+    episodeTotal: confirmed,
     // Airing schedule: clients show "next episode in …" for an ongoing show and
     // the last aired date when there is nothing scheduled.
     nextAiringEpisode: media.nextAiringEpisode || (next ? { episode: next.n, airingAt: next.at } : null),
     // The air date itself is often missing on Kitsu for a brand-new show; the
     // episode number is still real, so clients can say "EP 22 is out" instead of
     // inventing a timestamp.
-    lastAiredEpisode: last ? { episode: last.n, airingAt: last.at || null } : null,
+    lastAiredEpisode: confirmed
+      ? { episode: confirmed, airingAt: confirmed === aired.length ? (last?.at || null) : (airAt || null) }
+      : null,
     // The page renders one entry per streamingEpisodes entry, so the index
     // length is what makes the episode grid appear at all.
     streamingEpisodes: aired.map((ep) => ({
@@ -386,7 +449,7 @@ async function withEpisodes(media, kitsuId) {
       url: "",
       site: "kitsu",
     })),
-    episodes: Math.max(Number(media.episodes) || 0, aired.length),
+    episodes: confirmed,
   };
 }
 

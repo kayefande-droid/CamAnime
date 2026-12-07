@@ -459,7 +459,10 @@ export function detailsPage(anime, ratingSummary, user, eps) {
 }
 
 export function watchPage(ctx, user) {
-  const { anime, episodes, current, epNum, eps } = ctx;
+  const { anime, episodes, current, eps } = ctx;
+  // Keep the episode numeric: route params arrive as strings, and "1" + 1 is
+  // "11", which pointed "Next Ep" at the wrong episode on every title.
+  const epNum = Math.max(1, Number.parseInt(ctx.epNum, 10) || 1);
   // Play the provider bundle this deployment resolves, the same endpoint the
   // apps call. AniList's own links are third-party watch pages that refuse to be
   // framed, so they are only used as a fallback link, never as the player.

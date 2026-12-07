@@ -466,16 +466,8 @@ export async function search(q, limit = 36) {
   }
 }
 
-/**
- * Title details for the player. Falls back to the Kitsu card kept in D1, which
- * still carries the AniList id and the names the providers match on.
- */
-export async function animeDetails(id) {
-  try {
-    return await animeDetailsLive(id);
-  } catch (err) {
-    const media = (await backupDetails(id)) || (await seededDetails(id));
-    if (!media) throw err;
+/** The app payload for one Kitsu card, including its episode index. */
+function detailsFromBackup(media) {
     const base = card(media);
     return {
       ...base,
@@ -492,8 +484,13 @@ export async function animeDetails(id) {
           : null),
       // backupDetails fills this from Kitsu's episode index; an empty list here
       // used to drop the whole episode guide for every block-served title.
-      episode_count: Number(base.episodes) || (media.streamingEpisodes || []).length || null,
-      latest_ep: (media.streamingEpisodes || []).length || null,
+      // `episodeTotal` is the last confirmed episode number, so a long-running
+      // show reports its real length instead of the metadata window (40).
+      episode_count:
+        Number(media.episodeTotal) || Number(base.episodes) || (media.streamingEpisodes || []).length || null,
+      latest_ep:
+        Number(media.lastAiredEpisode?.episode) || Number(media.episodeTotal) ||
+        (media.streamingEpisodes || []).length || null,
       streaming_metadata: (media.streamingEpisodes || []).map((se, i) => ({
         episode: i + 1,
         title: se.title || `Episode ${i + 1}`,
@@ -503,7 +500,43 @@ export async function animeDetails(id) {
       })),
       metadata_source: "kitsu",
     };
+}
+
+/**
+ * Title details for the player. Falls back to the Kitsu card kept in D1, which
+ * still carries the AniList id and the names the providers match on.
+ */
+export async function animeDetails(id) {
+  let live = null;
+  let liveError = null;
+  try {
+    live = await animeDetailsLive(id);
+  } catch (err) {
+    liveError = err;
   }
+  // AniList can answer with the card but no episode index, which used to be
+  // returned verbatim: the app then said "no episode list" for a title whose
+  // Kitsu card carries the real list. Fill the guide instead of dropping it.
+  const hasGuide = Boolean(
+    live && ((live.streaming_metadata || []).length || live.episode_count),
+  );
+  if (live && hasGuide) return live;
+  const media = (await backupDetails(id)) || (await seededDetails(id));
+  if (!media) {
+    if (live) return live;
+    throw liveError;
+  }
+  const filled = detailsFromBackup(media);
+  if (!live) return filled;
+  return {
+    ...live,
+    episodes: filled.episodes,
+    episode_count: filled.episode_count,
+    latest_ep: filled.latest_ep,
+    last_aired: filled.last_aired,
+    next_airing: live.next_airing || filled.next_airing,
+    streaming_metadata: filled.streaming_metadata,
+  };
 }
 
 /**

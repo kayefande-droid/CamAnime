@@ -20,7 +20,11 @@ function pagerOf(items, requested, focus, size = 48) {
   const pages = Math.max(1, Math.ceil(total / size));
   let page = Number.parseInt(requested || "", 10);
   if (!Number.isFinite(page) || page < 1) {
-    const at = focus == null ? -1 : items.findIndex((entry) => entry.n === focus);
+    // Callers can hand back a route string; compare numbers, not ``"12" === 12``.
+    const focusNum = Number.parseInt(focus, 10);
+    const at = Number.isFinite(focusNum)
+      ? items.findIndex((entry) => entry.n === focusNum)
+      : -1;
     page = at >= 0 ? Math.floor(at / size) + 1 : 1;
   }
   page = Math.min(Math.max(page, 1), pages);
@@ -144,7 +148,10 @@ function communitySection(animeId, ep, user) {
 }
 
 export function watchPage(ctx, user) {
-  const { anime, episodes, current, epNum } = ctx;
+  const { anime, episodes, current } = ctx;
+  // Paths hand the episode over as a string; keep it numeric so "1" + 1 is 2,
+  // not 11, in the Prev/Next links below.
+  const epNum = Math.max(1, Number.parseInt(ctx.epNum, 10) || 1);
   const name = anime.title?.english || anime.title?.romaji || "Anime";
   const list = episodes.length
     ? episodes
@@ -675,7 +682,14 @@ export function detailsPage(anime, ratingSummary, user, eps) {
   const nextEp = Number(anime.nextAiringEpisode?.episode) || 0;
   const nextAt = Number(anime.nextAiringEpisode?.airingAt) || 0;
   const aired = nextEp ? (nextAt && nextAt <= Math.floor(Date.now() / 1000) ? nextEp : nextEp - 1) : 0;
-  const total = released || (anime.status === "RELEASING" ? aired : Number(anime.episodes)) || 0;
+  // `episodeTotal` is the last episode the catalogue actually titles. Kitsu's
+  // index size is larger than the series for long runners because it carries
+  // untitled placeholder rows, so this is the honest upper bound.
+  const total = Math.max(
+    released,
+    Number(anime.episodeTotal) || 0,
+    released || (anime.status === "RELEASING" ? aired : Number(anime.episodes)) || 0,
+  );
   const entries = Array.from({ length: total }, (_, i) => ({
     n: i + 1,
     title: (anime.streamingEpisodes || [])[i]?.title || `Episode ${i + 1}`,
@@ -707,11 +721,9 @@ ${detailsHeader()}
         <div class="poster-col">
             <img src="${esc(poster)}" class="anime-poster" alt="${esc(name)}" fetchpriority="high" decoding="async" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/static/brand/camanime-icon.svg'">
             <div class="scraper-status-box">
-                ${released
-                  ? `<strong><i class="fas fa-check-circle"></i> Provider catalog matched</strong>Provider episode listings: <code>${released}</code> · playback not verified`
-                  : entries.length
-                    ? `<strong><i class="fas fa-circle-check"></i> Episode metadata available</strong>${entries.length} episodes confirmed as aired or listed by a provider. Playback has not been verified.`
-                    : `<strong><i class="fas fa-circle-info"></i> Episodes not confirmed</strong>No released episode count is currently available.`}
+                ${entries.length
+                  ? `<strong><i class="fas fa-check-circle"></i> Provider catalog matched</strong>${released && released !== entries.length ? `Provider lists <code>${released}</code> episodes · ` : ""}${entries.length} episode numbers confirmed · playback not verified`
+                  : `<strong><i class="fas fa-circle-info"></i> Episodes not confirmed</strong>No released episode count is currently available.`}
             </div>
         </div>
 

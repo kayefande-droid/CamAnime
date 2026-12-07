@@ -52,6 +52,15 @@ void main() {
     expect(episodesToShow(payload), 12);
   });
 
+  test('long-running series keeps its real length, not the metadata window', () {
+    // One Piece: the server sends 100 metadata rows but the index confirms
+    // episode 1115, so the board must not stop at the fetched window.
+    final payload = airingPayload(episodes: 100)
+      ..['episode_count'] = 1115
+      ..['latest_ep'] = 1115;
+    expect(episodesToShow(payload), 1115);
+  });
+
   test('no evidence at all still means no rows', () {
     final payload = airingPayload(episodes: 0);
     expect(episodesToShow(payload), 0);

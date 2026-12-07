@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.1";
-export const LATEST_BUILD = 39;
+export const LATEST_VERSION = "2.19.2";
+export const LATEST_BUILD = 40;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,19 +23,18 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "bdd1eba0841157927f0383f85154cbcae464dc918e534e0f4fbba4f42f5e2f0e";
+export const APK_SHA256 = "36fec6aa88d5e8341eea96450f9224b1b0daa17bbcd9a10e33299bde4b989592";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
-  "Build 38: episode lists now appear for currently airing shows (the app was " +
-  "discarding the 20+ real episodes the catalogue already returned), the title " +
-  "page shows when the next episode airs or when the last one did, and the " +
-  "audio switch really reloads the other track's servers instead of only " +
-  "relabelling them. DUB is enabled per title from the provider's own English " +
-  "listing, home leads with the newest episodes and a classics rail, and " +
-  "posters resolve through the edge so they no longer break.";
+  "Build 40: long-running series show their real episode count instead of the " +
+  "40-row metadata window (One Piece now lists 1120, not 40), and the episode " +
+  "board keeps every confirmed episode. Next/Prev follow the actual episode " +
+  "number (episode 1 used to link to episode 11), the episode rail opens on " +
+  "the page holding the episode you are watching, and airing titles keep " +
+  "their latest-episode and next-airing line.";
 
 export const WORKER_ORIGIN = "https://camanjme.camanime.workers.dev";
 

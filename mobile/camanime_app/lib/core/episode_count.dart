@@ -43,7 +43,10 @@ int episodesToShow(Map info) {
       0;
   final published = publishedEpisodeNumbers(info);
 
-  int clampCount(int n) => n > 500 ? 500 : (n > 0 ? n : 0);
+  // 2000 covers every long-running series (One Piece, Detective Conan) while
+  // still stopping a bad payload from trying to draw an unbounded list. The
+  // board builds rows lazily, so the cap is a sanity check, not a page size.
+  int clampCount(int n) => n > 2000 ? 2000 : (n > 0 ? n : 0);
 
   if (airing) {
     final confirmed = aired > 0
