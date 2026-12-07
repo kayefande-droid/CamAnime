@@ -3480,7 +3480,9 @@ class _DetailScreenState extends State<DetailScreen> {
         if (n != null && n > 0) episodes.add(n);
       }
       setState(() {
-        _dubEpisodes = episodes;
+        // A title marked "no dub" must not badge rows as dubbed: that is what
+        // made rows say DUB while the audio switch said "DUB · SOON".
+        _dubEpisodes = dub ? episodes : <int>{};
         if (dub) _dubAvailable = true;
         if (!dub && audio == 'dub') audio = 'sub';
       });

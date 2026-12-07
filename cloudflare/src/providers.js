@@ -1562,16 +1562,9 @@ export async function episodeBundle({
     });
   }
 
-  if (!downloads.length) {
-    downloads.push({
-      label: `Episode ${episode} — resolve direct MP4 via AnimeHeaven Scraper`,
-      quality: "Scraper resolver",
-      audio: audioAvailability.dub && audioPref === "dub" ? "DUB" : "SUB",
-      url: `/scraper?q=${encodeURIComponent(list[0] || `anime ${anilistId}`)}&auto_resolve=${episode}`,
-      direct: false,
-      provider: "AnimeHeaven resolver",
-    });
-  }
+  // No downloads list is left empty on purpose. A resolver page is not a
+  // file: offering it made the app queue a task that could never finish and
+  // saved an empty episode. An empty list is the honest answer.
 
   return {
     anilist_id: anilistId,

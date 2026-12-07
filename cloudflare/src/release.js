@@ -23,13 +23,13 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "52525069c34dcbfbaca23f9f6a1c896a370366bfe5c9af64fd0cb767e39a4fd7";
+export const APK_SHA256 = "9a1f1e8c8f94b25005b5e7cc5f3d17d40c7ca71d93b0455bf64d043b637fdf42";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
-  "Build 44: downloads actually finish. A full episode is hundreds of HLS " +
+  "Build 44.1: the download is signed with CamAnime's own release key instead of the Android debug certificate, which is what made the APK refuse to install. Existing installs must be removed once because the key changed. Build 45: the DUB switch and the episode rows now agree — a title the source says has no dub no longer badges episodes as dubbed while the switch reads DUB · SOON. Downloads no longer offer a resolver page as a saveable file. Build 44: downloads actually finish. A full episode is hundreds of HLS " +
   "segments, and the server spent its whole request budget measuring them " +
   "before streaming, so every saved episode arrived empty; long episodes are " +
   "now estimated and streamed in one pass instead. The player also stops " +

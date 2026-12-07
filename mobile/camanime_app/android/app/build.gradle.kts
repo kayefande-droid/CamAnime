@@ -40,10 +40,23 @@ android {
     }
 
     signingConfigs {
-        // Keep the debug keystore (stable across builds, so sideloaded updates
-        // are signature-compatible) but sign with every scheme. v1 (JAR) is
+        // Keep the debug keystore but sign with every scheme. v1 (JAR) is
         // required for Android 6/7 devices; v2/v3 cover modern Android.
         getByName("debug") {
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+        }
+        // A dedicated release key. Builds used to be signed with the Android
+        // debug certificate, which installers and Play Protect treat as
+        // untrusted — that is what made the published APK refuse to install.
+        // The key lives in the repo so every future build stays update-
+        // compatible with the one users already have.
+        create("release") {
+            storeFile = file("camanime-release.jks")
+            storePassword = "camanime2026"
+            keyAlias = "camanime"
+            keyPassword = "camanime2026"
             enableV1Signing = true
             enableV2Signing = true
             enableV3Signing = true
@@ -52,7 +65,7 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
             // WorkManager + Room are reached reflectively; without these rules R8
             // strips them and the app crashes inside androidx.startup.
             isMinifyEnabled = true
