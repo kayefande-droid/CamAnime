@@ -31,7 +31,9 @@ export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk
 export const RELEASE_NOTES =
   "Build 42: real episodes only. Airing shows no longer advertise their whole " +
   "planned season — the app lists an episode after the source confirms it, and " +
-  "episode titles are never invented. New rails no longer show unreleased " +
+  "episode titles are never invented. Weekly releases are taken from the " +
+  "provider's own episode index, so a 2026 show streams its newest episode " +
+  "even before any database lists it. New rails no longer show unreleased " +
   "shows, and a title whose servers cannot confirm an episode says so instead " +
   "of offering a dead two-server player. Also new: the CamAnime mark, page " +
   "transitions, animated navigation, and redesigned Explore, Library and " +
