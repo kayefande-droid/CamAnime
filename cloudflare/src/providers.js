@@ -856,6 +856,54 @@ export function parseAnikotoEpisodes(html) {
   return episodes;
 }
 
+/**
+ * Episodes a provider has actually published, independent of metadata.
+ *
+ * Kitsu pages a row per planned episode and leaves it untitled and undated,
+ * while AniList may be unreachable, so a weekly airing show can read as "0
+ * episodes" even though its provider already carries the latest one. The
+ * provider's own index is the only evidence that an episode is out, so this
+ * is what an airing title falls back to before it is called unplayable.
+ */
+export async function providerEpisodeIndex({ titles = [], anilistId = 0 } = {}) {
+  const list = titles.filter(Boolean);
+  if (!list.length) return null;
+  try {
+    const slug = await anikotoFindBestSlug(list);
+    const eps = slug ? await anikotoEpisodes(slug) : [];
+    if (eps.length) {
+      return {
+        source: "anikoto",
+        slug,
+        anilist_id: Number(anilistId) || 0,
+        episodes: eps.map((e) => ({
+          num: e.num,
+          title: e.title && !/^episode\s*\d+$/i.test(e.title) ? e.title : "",
+          has_sub: Boolean(e.has_sub),
+          has_dub: Boolean(e.has_dub),
+        })),
+      };
+    }
+  } catch {
+    // Fall through to AnimeHeaven.
+  }
+  try {
+    const heavenId = await heavenFindBestId(list);
+    const info = heavenId ? await heavenAnimeInfo(heavenId) : null;
+    if (info?.episodes?.length) {
+      return {
+        source: "animeheaven",
+        heaven_id: heavenId,
+        anilist_id: Number(anilistId) || 0,
+        episodes: info.episodes.map((e) => ({ num: e.num, title: "" })),
+      };
+    }
+  } catch {
+    // No provider carries this title yet.
+  }
+  return null;
+}
+
 export async function anikotoEpisodes(slug) {
   const key = `anikoto_eps_${slug}`;
   const hit = cacheGet(key);
@@ -1408,6 +1456,9 @@ export async function episodeBundle({
     sub: servers.some((s) => s.audio === "sub"),
     dub: servers.some((s) => s.audio === "dub"),
   };
+  // A bundle whose only servers are unverified embed pages has nothing this app
+  // can play; clients show "no source yet" instead of a dead two-server chooser.
+  const playable = servers.some((s) => !s.unverified);
 
   const reserved = Number(anilistId) >= 900_000_000;
   const malEmbedId = malId || (reserved ? null : anilistId);
@@ -1425,6 +1476,8 @@ export async function episodeBundle({
       subtitles: [],
       badge: "BACKUP SUB",
       fallback: true,
+      // Only an embed page: the title may not be in that provider's catalogue.
+      unverified: true,
     });
   }
   if (!reserved && !servers.some((s) => s.provider === "vidsrc")) {
@@ -1439,6 +1492,10 @@ export async function episodeBundle({
       subtitles: [],
       badge: "MIRROR SUB",
       fallback: true,
+      // This origin answered 522 for every title when checked (Dec 2026), and
+      // it has no entry for a brand-new show. Kept listed so the provider is
+      // not dropped, but never offered as a working server.
+      unverified: true,
     });
   }
 
@@ -1470,6 +1527,8 @@ export async function episodeBundle({
     servers,
     downloads,
     audio_availability: audioAvailability,
+    playable,
+    availability: playable ? "ready" : "provider_pending",
     requested_audio: audioPref,
     audio_fallback: audioPref === "dub" && !audioAvailability.dub,
     quality_note:

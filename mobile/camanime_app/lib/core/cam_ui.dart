@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 /// CamAnime design language — "cinema print".
@@ -98,6 +100,15 @@ ThemeData camTheme({required Color seed, required Color background}) {
     scaffoldBackgroundColor: background,
     colorScheme: scheme,
     textTheme: text,
+    // One motion language for every push: a short fade with a 3.5% lift, so
+    // pages open instead of snapping. Reduced-motion still shortens it.
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: CamPageTransitionsBuilder(),
+      TargetPlatform.iOS: CamPageTransitionsBuilder(),
+      TargetPlatform.windows: CamPageTransitionsBuilder(),
+      TargetPlatform.macOS: CamPageTransitionsBuilder(),
+      TargetPlatform.linux: CamPageTransitionsBuilder(),
+    }),
     splashFactory: InkSparkle.splashFactory,
     appBarTheme: const AppBarTheme(
       backgroundColor: Colors.transparent,
@@ -210,6 +221,183 @@ ThemeData camTheme({required Color seed, required Color background}) {
       ),
     ),
   );
+}
+
+/// CamAnime's mark: a brushed film frame holding a vermilion "C" arc with a
+/// play head in its opening. Vector, so it stays crisp in the launcher-sized
+/// intro and in a 20 px app bar, and it re-tints with the accent.
+class CamMark extends StatelessWidget {
+  final double size;
+  final bool glow;
+
+  const CamMark({super.key, this.size = 40, this.glow = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final mark = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * .28),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF332C27), Color(0xFF120F0D)],
+        ),
+        border: Border.all(
+            color: CamColors.accent.withValues(alpha: .55), width: 1.2),
+      ),
+      child: CustomPaint(
+        painter: const _CamMarkPainter(),
+        isComplex: false,
+      ),
+    );
+    if (!glow) return mark;
+    return DecoratedBox(
+      decoration: BoxDecoration(boxShadow: [
+        BoxShadow(
+          color: CamColors.accent.withValues(alpha: .32),
+          blurRadius: size * .55,
+          spreadRadius: size * .04,
+        ),
+      ]),
+      child: mark,
+    );
+  }
+}
+
+class _CamMarkPainter extends CustomPainter {
+  const _CamMarkPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final ring = rect.deflate(size.width * .19);
+    final arc = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = size.width * .105
+      ..strokeCap = StrokeCap.round
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [CamColors.accentAlt, CamColors.accent],
+      ).createShader(rect);
+    // ~300° of arc: the gap is where the play head sits, reading as both a C
+    // and a linked play button.
+    canvas.drawArc(ring, -math.pi * .28, math.pi * 1.62, false, arc);
+
+    final head = Path()
+      ..moveTo(size.width * .44, size.height * .35)
+      ..lineTo(size.width * .44, size.height * .65)
+      ..lineTo(size.width * .68, size.height * .50)
+      ..close();
+    canvas.drawPath(head, Paint()..color = CamColors.ink);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+/// Fade + lift used by every route push.
+class CamPageTransitionsBuilder extends PageTransitionsBuilder {
+  const CamPageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (route.isFirst) return child;
+    final curved = CurvedAnimation(
+      parent: animation,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+    return FadeTransition(
+      opacity: curved,
+      child: SlideTransition(
+        position: Tween<Offset>(
+          begin: const Offset(0, .035),
+          end: Offset.zero,
+        ).animate(curved),
+        child: child,
+      ),
+    );
+  }
+}
+
+/// Page banner for the menu surfaces (Explore, Library, Settings): a warm
+/// gradient shelf, the brand mark and an editorial title block.
+class CamPageHeader extends StatelessWidget {
+  final String eyebrow;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final bool showMark;
+
+  const CamPageHeader({
+    super.key,
+    required this.eyebrow,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.showMark = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 22, 14, 18),
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [CamColors.surfaceAlt, CamColors.bg],
+        ),
+        border: Border(bottom: BorderSide(color: CamColors.line)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showMark) ...[
+            const CamMark(size: 42),
+            const SizedBox(width: 14),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CamEyebrow(eyebrow),
+                const SizedBox(height: 7),
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 28,
+                    height: 1.04,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.0,
+                    color: CamColors.ink,
+                  ),
+                ),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle!,
+                    style: const TextStyle(
+                        color: CamColors.inkDim, fontSize: 12, height: 1.35),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          if (trailing != null) trailing!,
+        ],
+      ),
+    );
+  }
 }
 
 /// Small uppercase kicker preceded by a short rule — the app's signature

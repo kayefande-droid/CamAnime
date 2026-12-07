@@ -69,3 +69,19 @@ Their coverage was replaced with the targeted checks in the table above: pattern
 scanning, `npm audit`, manual review of every auth/SQL/proxy path, live header inspection, and
 the 109-test suite. Installing the three scanners and re-running them is the recommended
 follow-up when the network allows.
+
+## Build 42 pass (7 Dec 2026)
+
+Re-run after the episode/streaming fix and the app redesign:
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Regression tests | `node --test test/*.test.mjs` | 114 pass / 0 fail (security-header suite included) |
+| App checks | `flutter analyze`, `flutter test` | No issues; 49/49 tests pass |
+| Secrets | `git ls-files` for env/secret/keystore files | None tracked; `cloudflare/.cf-deploy.env` is ignored |
+| Dependencies | `npm audit --omit=dev` | 0 vulnerabilities |
+| SSRF live probe | `/api/proxy/video` and `/api/proxy/hls.m3u8` with `127.0.0.1`, `169.254.169.254`, `10.0.0.5`, `evil-anilist.co` | Private, loopback and metadata targets return 400; the lookalike host is refused |
+| New response fields | `playable` / `availability` / `unverified` on episode bundles | Read-only flags with no user input; no new attack surface |
+
+Still open from this pass: `ALERT_WEBHOOK` is unset, so uptime alerts are recorded but not
+delivered. Set the secret to enable delivery.

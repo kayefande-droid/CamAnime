@@ -159,7 +159,12 @@ class ProviderEmbed {
   final String name;
   final String url;
 
-  const ProviderEmbed({required this.name, required this.url});
+  /// True when the backend could not confirm this provider carries the
+  /// episode. It is still worth offering, but not as a "working server".
+  final bool unverified;
+
+  const ProviderEmbed(
+      {required this.name, required this.url, this.unverified = false});
 }
 
 /// Every embed page in an episode bundle, in the backend's server order.
@@ -173,7 +178,8 @@ List<ProviderEmbed> providerEmbedsFromBundle(Map bundle) {
     if (!url.startsWith('http') || !seen.add(url)) continue;
     final name =
         (raw['name'] ?? raw['provider'] ?? 'Provider player').toString();
-    out.add(ProviderEmbed(name: name, url: url));
+    out.add(ProviderEmbed(
+        name: name, url: url, unverified: raw['unverified'] == true));
   }
   return out;
 }

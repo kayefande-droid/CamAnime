@@ -246,7 +246,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(
+        title: const Row(children: [
+          CamMark(size: 22),
+          SizedBox(width: 10),
+          Text('Settings'),
+        ]),
+      ),
       body: AnimatedBuilder(
         animation: _manager,
         builder: (context, _) => ListView(

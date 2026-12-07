@@ -869,21 +869,39 @@ class _FloatingNav extends StatelessWidget {
 
   Widget _item(int i, Color accent) {
     final selected = tab == i;
+    const duration = Duration(milliseconds: 220);
     return InkWell(
       borderRadius: BorderRadius.circular(CamRadius.md),
       onTap: () => onTab(i),
-      child: Padding(
+      child: AnimatedContainer(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
         padding: const EdgeInsets.symmetric(vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? accent.withValues(alpha: .10) : Colors.transparent,
+          borderRadius: BorderRadius.circular(CamRadius.md),
+        ),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(selected ? tabs[i].$3 : tabs[i].$2,
-              size: 21,
-              color: selected ? CamColors.ink : CamColors.inkDim),
+          AnimatedScale(
+            duration: duration,
+            curve: Curves.easeOutBack,
+            scale: selected ? 1.06 : .94,
+            child: Icon(selected ? tabs[i].$3 : tabs[i].$2,
+                size: 21,
+                color: selected ? CamColors.ink : CamColors.inkDim),
+          ),
           const SizedBox(height: 3),
-          Container(
+          AnimatedContainer(
+            duration: duration,
+            curve: Curves.easeOutCubic,
             width: selected ? 16 : 0,
             height: 2,
             margin: const EdgeInsets.only(bottom: 3),
-            color: accent,
+            decoration: BoxDecoration(
+              color: accent,
+              borderRadius: BorderRadius.circular(2),
+            ),
           ),
           Text(tabs[i].$1,
               maxLines: 1,
@@ -2243,13 +2261,34 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             children: [
               Row(children: [
                 Expanded(
-                    child: Image.asset('assets/brand/camanime-logo.png',
-                        key: const ValueKey('camanime-brand-logo'),
-                        width: 208,
-                        height: 46,
-                        fit: BoxFit.contain,
-                        alignment: Alignment.centerLeft,
-                        semanticLabel: 'CamAnime — Watch, discover, enjoy')),
+                    child: Semantics(
+                  label: 'CamAnime — Watch, discover, enjoy',
+                  child: Row(
+                      key: const ValueKey('camanime-brand-logo'),
+                      children: [
+                        const CamMark(size: 38),
+                        const SizedBox(width: 11),
+                        Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Text('CamAnime',
+                                  style: TextStyle(
+                                      fontSize: 21,
+                                      height: 1.0,
+                                      fontWeight: FontWeight.w900,
+                                      letterSpacing: -0.4)),
+                              const SizedBox(height: 3),
+                              Text('WATCH · DISCOVER · ENJOY',
+                                  style: TextStyle(
+                                      fontSize: 7.5,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: 1.5,
+                                      color: CamColors.inkDim
+                                          .withValues(alpha: .9))),
+                            ]),
+                      ]),
+                )),
                 InkWell(
                   borderRadius: BorderRadius.circular(CamRadius.sm),
                   onTap: _openBrowse,
@@ -2911,25 +2950,13 @@ class _ExploreTabState extends State<ExploreTab> {
               child: ListView(
                   padding: const EdgeInsets.only(bottom: 110),
                   children: [
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 24, 16, 4),
-                      child: CamEyebrow('The catalogue', color: CamColors.accent),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 2),
-                      child: Text('Explore',
-                          style: TextStyle(
-                              fontSize: 32,
-                              height: 1.05,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -1.0)),
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: Text(
+                    const CamPageHeader(
+                      eyebrow: 'The catalogue',
+                      title: 'Explore',
+                      subtitle:
                           'Rails and genres from the live CamAnime catalogue.',
-                          style: TextStyle(color: muted, fontSize: 12)),
                     ),
+                    const SizedBox(height: 10),
                     if (genres.isNotEmpty) ...[
                       SizedBox(
                         height: 44,
@@ -3169,8 +3196,10 @@ class _DetailScreenState extends State<DetailScreen> {
   /// Provider embeds for an episode, used when no direct MP4/HLS source
   /// exists (common for the newest season). Every embed is a real backup
   /// server, so all of them are offered rather than only the first.
-  Future<ProviderEmbed?> _pickProviderEmbed(List<ProviderEmbed> embeds) async {
-    if (embeds.length == 1 || !mounted) return embeds.first;
+  Future<ProviderEmbed?> _pickProviderEmbed(List<ProviderEmbed> embeds,
+      {bool allUnverified = false}) async {
+    if (embeds.length == 1 && !allUnverified) return embeds.first;
+    if (!mounted) return null;
     return showModalBottomSheet<ProviderEmbed>(
       context: context,
       backgroundColor: CamColors.surface,
@@ -3193,11 +3222,13 @@ class _DetailScreenState extends State<DetailScreen> {
                 ),
               ),
             ),
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 18),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18),
               child: Text(
-                'No direct video file is published for this episode. Pick a provider server — it opens in the in-app browser.',
-                style: TextStyle(
+                allUnverified
+                    ? 'No server has confirmed this episode yet. These backup players may not carry it — check back after it airs.'
+                    : 'No direct video file is published for this episode. Pick a provider server — it opens in the in-app browser.',
+                style: const TextStyle(
                   color: CamColors.inkDim,
                   fontSize: 11.5,
                   height: 1.45,
@@ -3987,8 +4018,10 @@ class _DetailScreenState extends State<DetailScreen> {
     if (!mounted) return;
     if (sources.isEmpty) {
       final embeds = providerEmbedsFromBundle(bundle);
-      final embed =
-          embeds.isEmpty ? null : await _pickProviderEmbed(embeds);
+      final embed = embeds.isEmpty
+          ? null
+          : await _pickProviderEmbed(embeds,
+              allUnverified: embeds.every((e) => e.unverified));
       if (embed != null) {
         if (mounted) {
           setState(() => dlStatus =

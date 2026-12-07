@@ -148,13 +148,10 @@ class _LaunchAnimationState extends State<LaunchAnimation>
       opacity: _mark,
       child: ScaleTransition(
         scale: Tween<double>(begin: 0.86, end: 1).animate(_mark),
-        child: Image.asset(
-          'assets/brand/camanime-logo.png',
-          key: const ValueKey('launch-mark'),
-          width: 148,
-          fit: BoxFit.contain,
-          filterQuality: FilterQuality.medium,
-          semanticLabel: 'CamAnime',
+        child: Semantics(
+          label: 'CamAnime',
+          child: const CamMark(
+              size: 132, glow: true, key: ValueKey('launch-mark')),
         ),
       ),
     );

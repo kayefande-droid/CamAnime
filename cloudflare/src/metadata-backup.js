@@ -138,7 +138,13 @@ export function toMedia(item, anilistId) {
     status: STATUSES[String(attrs.status || "").toLowerCase()] || "FINISHED",
     season: null,
     seasonYear: year,
-    episodes: Number.isFinite(Number(attrs.episodeCount)) ? Number(attrs.episodeCount) : null,
+    // Kitsu publishes the planned length. A finished show's count is also its
+    // released count; an airing show's is only a plan, so it must not render as
+    // watchable episodes.
+    episodes: STATUSES[String(attrs.status || "").toLowerCase()] === "FINISHED"
+      ? (Number.isFinite(Number(attrs.episodeCount)) ? Number(attrs.episodeCount) : null)
+      : null,
+    plannedEpisodes: Number.isFinite(Number(attrs.episodeCount)) ? Number(attrs.episodeCount) : null,
     genres: [],
     averageScore: Number.isFinite(score) ? Math.round(score) : null,
     description: attrs.synopsis || "",
@@ -256,11 +262,18 @@ const RAILS = {
   movies: ["filter%5Bsubtype%5D=movie&sort=-userCount", 12],
   popular: ["sort=-userCount", 18],
   top_rated: ["sort=-averageRating", 18],
-  recently_added: ["sort=-createdAt", 18],
+  // Newest records are often shows that have not started, which then filled the
+  // rail with unplayable cards. Recently completed shows are real and streamable.
+  recently_added: ["filter%5Bstatus%5D=finished&sort=-startDate", 18],
   series: ["filter%5Bsubtype%5D=TV&sort=-userCount", 12],
 };
 
 /** Home rails for the server-rendered pages: newest airing, newest, classics. */
+/** "New" rails are for shows that have started; a 2027 card is not new yet. */
+function started(entries) {
+  return entries.filter((m) => m.status !== "NOT_YET_RELEASED");
+}
+
 export async function backupRails() {
   const [trending, airing, classics] = await Promise.all([
     loadRail(...RAILS.trending),
@@ -268,7 +281,7 @@ export async function backupRails() {
     loadRail(...RAILS.classics),
   ]);
   if (!trending.length && !airing.length && !classics.length) return null;
-  return { trending, airing, classics };
+  return { trending: started(trending), airing: started(airing), classics };
 }
 
 /** The six app rails, same keys the Flutter home expects. */
@@ -283,10 +296,10 @@ export async function backupCatalogRails() {
   ]);
   if (!trending.length && !popular.length && !topRated.length) return null;
   return {
-    trending,
+    trending: started(trending),
     popular,
     top_rated: topRated,
-    recently_added: fresh,
+    recently_added: started(fresh),
     movies,
     series,
   };
@@ -348,7 +361,6 @@ function kitsuEpisodePage(kitsuId, offset) {
  */
 async function kitsuEpisodeTotal(kitsuId, count) {
   if (!count) return { total: 0, at: null };
-  if (count <= PAGE_MAX * EPISODE_PAGES_KEPT) return { total: count, at: null };
   const cacheKey = `kep:${kitsuId}`;
   const cached = await dbGet(cacheKey);
   if (cached && cached.count === count && Date.now() - cached.at < EPISODE_TOTAL_TTL) {
@@ -372,10 +384,18 @@ async function kitsuEpisodeTotal(kitsuId, count) {
     }
   }
   const rows = (await kitsuEpisodePage(kitsuId, lastTitled * PAGE_MAX))?.data || [];
-  const numbered = rows.filter((row) => Number.isFinite(Number(row?.attributes?.number)));
-  const total = numbered.length
-    ? Math.max(...numbered.map((row) => Number(row.attributes.number)))
-    : Math.max(1, lastTitled * PAGE_MAX);
+  // Only a titled or dated row proves an episode exists. Kitsu also numbers
+  // episodes it has merely planned, and trusting those made a show that
+  // premiered this month report a finished season.
+  const numbered = rows.filter((row) => {
+    const a = row?.attributes || {};
+    return Number.isFinite(Number(a.number)) && Boolean(a.canonicalTitle || a.airdate);
+  });
+  if (!numbered.length) {
+    await dbPut(cacheKey, { total: 0, count, airAt: null, at: Date.now() });
+    return { total: 0, at: null };
+  }
+  const total = Math.max(...numbered.map((row) => Number(row.attributes.number)));
   const lastRow = numbered.find((row) => Number(row.attributes.number) === total) || numbered[numbered.length - 1];
   const stamp = Date.parse(lastRow?.attributes?.airdate || "");
   const airAt = Number.isFinite(stamp) ? Math.floor(stamp / 1000) : null;
@@ -383,12 +403,36 @@ async function kitsuEpisodeTotal(kitsuId, count) {
   return { total, at: airAt };
 }
 
-async function kitsuEpisodes(kitsuId, want) {
+/** Kitsu's own default title is "Episode 4" — a placeholder, not a title. */
+const PLACEHOLDER_TITLE = /^episode\s*\d+$/i;
+
+/**
+ * Is this Kitsu episode row released?
+ *
+ * Kitsu creates a row for every *planned* episode as soon as a show is added:
+ * number set, `canonicalTitle` null, `airdate` null. The old code only skipped
+ * dates in the future, so those undated rows were counted as aired — a show that
+ * premiered this month advertised its whole season, with titles invented as
+ * "Episode N". Only a dated past episode, or any row of a finished show, is
+ * really out; a titled row on an airing show counts because Kitsu fills the
+ * title when it airs.
+ */
+function releaseState(attrs, status, now) {
+  const stamp = Date.parse(attrs.airdate || "");
+  const at = Number.isFinite(stamp) ? Math.floor(stamp / 1000) : null;
+  if (at !== null) return at <= now ? "released" : "scheduled";
+  if (status === "FINISHED") return "released";
+  const title = String(attrs.canonicalTitle || attrs.titles?.en || "").trim();
+  return title && !PLACEHOLDER_TITLE.test(title) ? "released" : "unknown";
+}
+
+async function kitsuEpisodes(kitsuId, want, status) {
   const size = PAGE_MAX;
   const pages = Math.max(1, Math.min(EPISODE_PAGES_KEPT, Math.ceil((want || 24) / size)));
   const now = Math.floor(Date.now() / 1000);
   const aired = [];
   const scheduled = [];
+  const seenNumbers = new Set();
   let indexCount = 0;
   for (let page = 1; page <= pages; page++) {
     const payload = await kitsuEpisodePage(kitsuId, (page - 1) * size);
@@ -399,21 +443,27 @@ async function kitsuEpisodes(kitsuId, want) {
       const airtime = Date.parse(attrs.airdate || "");
       const at = Number.isFinite(airtime) ? Math.floor(airtime / 1000) : null;
       const n = Number(attrs.number) || aired.length + 1;
-      if (at && at > now) {
+      // Kitsu can repeat a row across page boundaries while it updates.
+      if (seenNumbers.has(n)) continue;
+      seenNumbers.add(n);
+      const state = releaseState(attrs, status, now);
+      if (state === "scheduled") {
         // A scheduled episode is never listed as watchable, but its airtime is
         // exactly what the "next episode" countdown needs.
         scheduled.push({ n, at });
         continue;
       }
+      if (state === "unknown") continue;
+      const title = String(attrs.canonicalTitle || attrs.titles?.en || "").trim();
       aired.push({
         n,
-        title: attrs.canonicalTitle || attrs.titles?.en || "",
+        title: PLACEHOLDER_TITLE.test(title) ? "" : title,
         thumbnail: attrs.thumbnail?.original || attrs.thumbnail?.large || "",
         at,
       });
     }
     const count = Number(payload?.meta?.count) || 0;
-    if (!rows.length || aired.length >= count) break;
+    if (!rows.length || rows.length < count) break;
   }
   scheduled.sort((a, b) => a.at - b.at);
   const { total, at } = await kitsuEpisodeTotal(kitsuId, indexCount || aired.length);
@@ -423,33 +473,46 @@ async function kitsuEpisodes(kitsuId, want) {
 /** Fill the episode guide from the Kitsu index when the card carries none. */
 async function withEpisodes(media, kitsuId) {
   if (!kitsuId || (media.streamingEpisodes || []).length) return media;
-  const { aired, next, total, airAt } = await kitsuEpisodes(kitsuId, Math.max(Number(media.episodes) || 0, 24));
-  if (!aired.length && !next) return media;
-  const last = aired[aired.length - 1] || null;
-  const confirmed = Math.max(Number(media.episodes) || 0, Number(total) || 0, aired.length);
+  const status = String(media.status || "");
+  const want = Math.max(Number(media.episodes) || 0, Number(media.plannedEpisodes) || 0, 24);
+  const { aired, next, total } = await kitsuEpisodes(kitsuId, want, status);
+  // The index number is the planned season; it sizes nothing until it airs.
+  const planned = Math.max(Number(media.plannedEpisodes) || 0, Number(media.episodes) || 0);
+  if (!aired.length) {
+    return {
+      ...media,
+      episodes: 0,
+      episodeTotal: 0,
+      plannedEpisodes: planned || null,
+      lastAiredEpisode: null,
+      nextAiringEpisode: media.nextAiringEpisode || (next ? { episode: next.n, airingAt: next.at } : null),
+      streamingEpisodes: [],
+    };
+  }
+  const last = aired[aired.length - 1];
+  const airedMax = Math.max(...aired.map((ep) => ep.n));
+  // `total` only counts rows Kitsu actually titled or dated, so it recovers a
+  // long-running show's real length without inventing planned episodes.
+  const proven = Math.max(airedMax, Number(total) || 0);
+  // A finished show has released everything it planned, including episodes
+  // past the page window fetched here.
+  const released = status === "FINISHED" ? Math.max(planned, proven) : proven;
   return {
     ...media,
-    // Every episode number the source confirms, including the ones past the
-    // metadata window the grid fetches. Pages size their lists from this.
-    episodeTotal: confirmed,
-    // Airing schedule: clients show "next episode in …" for an ongoing show and
-    // the last aired date when there is nothing scheduled.
+    // Released episodes only. Pages size their grids from this, which is what
+    // stops a planned season from rendering as a watchable one.
+    episodes: released,
+    episodeTotal: released,
+    plannedEpisodes: Math.max(planned, released),
     nextAiringEpisode: media.nextAiringEpisode || (next ? { episode: next.n, airingAt: next.at } : null),
-    // The air date itself is often missing on Kitsu for a brand-new show; the
-    // episode number is still real, so clients can say "EP 22 is out" instead of
-    // inventing a timestamp.
-    lastAiredEpisode: confirmed
-      ? { episode: confirmed, airingAt: confirmed === aired.length ? (last?.at || null) : (airAt || null) }
-      : null,
-    // The page renders one entry per streamingEpisodes entry, so the index
-    // length is what makes the episode grid appear at all.
+    lastAiredEpisode: { episode: released, airingAt: last.at || null },
+    // One entry per released episode, carrying only titles the source published.
     streamingEpisodes: aired.map((ep) => ({
-      title: ep.title || `Episode ${ep.n}`,
+      title: ep.title,
       thumbnail: ep.thumbnail,
       url: "",
       site: "kitsu",
     })),
-    episodes: confirmed,
   };
 }
 

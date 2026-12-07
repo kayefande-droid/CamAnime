@@ -118,33 +118,23 @@ class _LibraryTabState extends State<LibraryTab> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 18, 16, 112),
               children: [
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Expanded(
-                    child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('My Library',
-                              style: TextStyle(
-                                  fontSize: 26,
-                                  fontWeight: FontWeight.w900,
-                                  letterSpacing: -0.6)),
-                          SizedBox(height: 3),
-                          Text('Downloads and offline episodes',
-                              style: TextStyle(
-                                  color: CamColors.inkDim, fontSize: 12.5)),
-                        ]),
-                  ),
-                  IconButton(
-                    tooltip: 'Pause all downloads',
-                    onPressed: active.isEmpty ? null : _manager.pauseAll,
-                    icon: const Icon(Icons.pause_circle_outline_rounded),
-                  ),
-                  IconButton(
-                    tooltip: 'Resume all downloads',
-                    onPressed: active.isEmpty ? null : _manager.resumeAll,
-                    icon: const Icon(Icons.play_circle_outline_rounded),
-                  ),
-                ]),
+                CamPageHeader(
+                  eyebrow: 'Offline',
+                  title: 'My Library',
+                  subtitle: 'Downloads, watchlist and history',
+                  trailing: Column(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'Pause all downloads',
+                      onPressed: active.isEmpty ? null : _manager.pauseAll,
+                      icon: const Icon(Icons.pause_circle_outline_rounded),
+                    ),
+                    IconButton(
+                      tooltip: 'Resume all downloads',
+                      onPressed: active.isEmpty ? null : _manager.resumeAll,
+                      icon: const Icon(Icons.play_circle_outline_rounded),
+                    ),
+                  ]),
+                ),
                 const SizedBox(height: 14),
                 _summary(active.length, readyCount),
                 _libraryTabs(),

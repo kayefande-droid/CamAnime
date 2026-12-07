@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.3";
-export const LATEST_BUILD = 41;
+export const LATEST_VERSION = "2.19.4";
+export const LATEST_BUILD = 42;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,19 +23,19 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "995db1e11054e195130fc7718978ad5458489f5440003f524ec42144bcd7efb3";
+export const APK_SHA256 = "15a9838e3aa83ced58e4294286e57183c57f425a60e31dcbf5927d4d2a3d2ea6";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
-  "Build 41: HLS streams now play in the app. The proxy publishes its playlist " +
-  "at a .m3u8 path and the player is told it is HLS, so Android no longer " +
-  "parses the playlist as a video file and fails — the reason the website " +
-  "streamed while the app did not. Every server the backend resolves is used, " +
-  "provider players are offered when no direct file exists, genre browsing " +
-  "loads again, and the app opens with a branded launch animation instead of " +
-  "a blank loading screen.";
+  "Build 42: real episodes only. Airing shows no longer advertise their whole " +
+  "planned season — the app lists an episode after the source confirms it, and " +
+  "episode titles are never invented. New rails no longer show unreleased " +
+  "shows, and a title whose servers cannot confirm an episode says so instead " +
+  "of offering a dead two-server player. Also new: the CamAnime mark, page " +
+  "transitions, animated navigation, and redesigned Explore, Library and " +
+  "Settings headers.";
 
 export const WORKER_ORIGIN = "https://camanjme.camanime.workers.dev";
 

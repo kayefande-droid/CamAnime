@@ -13,7 +13,12 @@ import { json } from "./util.js";
 import { getComments } from "./api.js";
 import { alQuery } from "./anilist.js";
 import { backupCatalogRails, backupSearchMedia, backupDetails, seededDetails, browseAnime } from "./metadata-backup.js";
-import { episodeBundle, anikotoEpisodes, anikotoFindBestSlug } from "./providers.js";
+import {
+  episodeBundle,
+  anikotoEpisodes,
+  anikotoFindBestSlug,
+  providerEpisodeIndex,
+} from "./providers.js";
 import { route as mediaRoute } from "./media.js";
 import {
   APK_SHA256,
@@ -220,11 +225,11 @@ const SOURCE_TTL_SECONDS = 15 * 60;
 const SOURCE_MEMO = new Map();
 const SOURCE_INFLIGHT = new Map();
 
-// v3: HLS sources now point at `/api/proxy/hls.m3u8` so native players pick
-// the HLS media source. The version segment retires any cached bundle that
-// still carries the extensionless path (which ExoPlayer parsed as an MP4).
+// v4: bundles now carry `playable`/`unverified`, so the app can tell a real
+// source from a backup embed. The version segment retires cached bundles that
+// still present a dead two-server chooser as if it were playable.
 function sourceCacheUrl(id, ep, audio) {
-  return new Request(`https://ca-cache.internal/v3/episode-sources/${id}/${ep}?audio=${audio}`);
+  return new Request(`https://ca-cache.internal/v4/episode-sources/${id}/${ep}?audio=${audio}`);
 }
 
 async function readSourceCache(id, ep, audio) {
@@ -267,7 +272,7 @@ export async function cachedEpisodeSources(env, id, ep, audio = "sub") {
   const cached = await readSourceCache(id, n, audio);
   if (cached) return cached;
 
-  const key = `v3:${id}:${n}:${audio}`;
+  const key = `v4:${id}:${n}:${audio}`;
 
   // D1 keeps a resolved bundle for a day, so an edge eviction or a suspended
   // Render does not send the next visitor back through the scrapers.
@@ -432,6 +437,14 @@ async function animeDetailsLive(id) {
       episodes: e.node.episodes ?? null,
       format: e.node.format || "",
     }));
+  // `m.episodes` is the planned length. While a show airs, the next episode
+  // number is the only evidence of how many are actually out.
+  const aired = (m.streamingEpisodes || []).length;
+  const nextEpisode = Number(m.nextAiringEpisode?.episode);
+  const releasing = String(m.status || "") === "RELEASING";
+  const released = releasing
+    ? (nextEpisode > 1 ? nextEpisode - 1 : aired)
+    : (String(m.status || "") === "NOT_YET_RELEASED" ? 0 : (Number(m.episodes) || aired || null));
   return {
     ...base,
     mal_id: m.idMal ?? null,
@@ -442,13 +455,13 @@ async function animeDetailsLive(id) {
     seasons,
     next_airing: m.nextAiringEpisode || null,
     last_aired: null,
-    // Clients other than this app also need the released episode count; when
-    // the catalogue has no final total, the published index is the evidence.
-    episode_count: Number(m.episodes) || (m.streamingEpisodes || []).length || null,
-    latest_ep: (m.streamingEpisodes || []).length || null,
+    episode_count: released || null,
+    latest_ep: released || null,
     streaming_metadata: (m.streamingEpisodes || []).map((se, i) => ({
       episode: i + 1,
-      title: se.title || `Episode ${i + 1}`,
+      // AniList publishes real titles; a missing one stays missing rather than
+      // being replaced by the episode number, which read as a fake title.
+      title: se.title || "",
       image: se.thumbnail || "",
       site: se.site || "",
       url: se.url || "",
@@ -494,7 +507,7 @@ function detailsFromBackup(media) {
         (media.streamingEpisodes || []).length || null,
       streaming_metadata: (media.streamingEpisodes || []).map((se, i) => ({
         episode: i + 1,
-        title: se.title || `Episode ${i + 1}`,
+        title: se.title || "",
         image: se.thumbnail || "",
         site: se.site || "",
         url: se.url || "",
@@ -527,7 +540,34 @@ export async function animeDetails(id) {
     if (live) return live;
     throw liveError;
   }
-  const filled = detailsFromBackup(media);
+  let filled = detailsFromBackup(media);
+  // A weekly show can have no dated episode anywhere in metadata while its
+  // provider already carries the latest release. Ask the provider before
+  // telling the app there is nothing to watch.
+  if (!(filled.streaming_metadata || []).length &&
+      String(filled.status || "") !== "FINISHED") {
+    const index = await providerEpisodeIndex({
+      titles: [filled.title, filled.romaji, filled.native, ...(filled.synonyms || [])],
+      anilistId: Number(id) || 0,
+    }).catch(() => null);
+    if (index?.episodes?.length) {
+      const last = index.episodes[index.episodes.length - 1].num;
+      filled = {
+        ...filled,
+        episode_count: last,
+        latest_ep: last,
+        last_aired: filled.last_aired || { episode: last, airingAt: null },
+        streaming_metadata: index.episodes.map((e) => ({
+          episode: e.num,
+          title: e.title || "",
+          image: "",
+          site: index.source,
+          url: "",
+        })),
+        metadata_source: index.source,
+      };
+    }
+  }
   if (!live) return filled;
   return {
     ...live,
