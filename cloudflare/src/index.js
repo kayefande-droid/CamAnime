@@ -777,6 +777,9 @@ async function pageRoutes(request, env, ctx, path) {
     const ctxAnime = await watchContext(p1, p2);
     // The episode rail is paginated server-side; the page comes from the query.
     ctxAnime.eps = url.searchParams.get("eps") || "";
+    // The audio track is a real query switch: without this the page always
+    // asked for SUB servers and the SUB/DUB control only relabelled the UI.
+    ctxAnime.audio = url.searchParams.get("audio") === "dub" ? "dub" : "sub";
     return html(watchPage(ctxAnime, user));
   }
 
