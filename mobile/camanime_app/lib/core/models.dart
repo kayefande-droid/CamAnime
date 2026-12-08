@@ -621,8 +621,69 @@ class WatchProgress {
         });
       });
     });
-    rows.sort((a, b) => (int.tryParse('${b['updated'] ?? ''}') ?? 0)
+        rows.sort((a, b) => (int.tryParse('${b['updated'] ?? ''}') ?? 0)
         .compareTo(int.tryParse('${a['updated'] ?? ''}') ?? 0));
     return rows;
+  }
+}
+
+/// Playback speed remembered per anime + episode.
+///
+/// Someone who slows down one talky episode does not want every later episode
+/// slowed too, so a per-episode choice wins over the device-wide default that
+/// an episode nobody adjusted inherits. Bounded like the resume map so prefs
+/// cannot grow without limit.
+class EpisodeSpeed {
+  static const _key = 'player_speed_episodes_v1';
+  static const _max = 200;
+
+  static String _id(String animeId, int episode) => '$animeId|$episode';
+
+  static Future<Map<String, dynamic>> _load() async {
+    final p = await SharedPreferences.getInstance();
+    try {
+      return (json.decode(p.getString(_key) ?? '{}') as Map)
+          .cast<String, dynamic>();
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// The speed saved for this episode, or null when it was never changed.
+  static Future<double?> read(String animeId, int episode) async {
+    if (animeId.isEmpty || episode <= 0) return null;
+    final data = await _load();
+    final entry = data[_id(animeId, episode)];
+    if (entry is! Map) return null;
+    final value = double.tryParse('${entry['v'] ?? ''}');
+    if (value == null) return null;
+    return value.clamp(0.5, 2.0).toDouble();
+  }
+
+  static Future<void> write(
+      String animeId, int episode, double speed) async {
+    if (animeId.isEmpty || episode <= 0) return;
+    final data = await _load();
+    data[_id(animeId, episode)] = {
+      'v': speed.clamp(0.5, 2.0).toDouble(),
+      'updated': DateTime.now().millisecondsSinceEpoch,
+    };
+    while (data.length > _max) {
+      String? oldest;
+      var oldestT = 1 << 40;
+      data.forEach((key, entry) {
+        final t = entry is Map
+            ? (int.tryParse('${entry['updated'] ?? ''}') ?? 0)
+            : 0;
+        if (t < oldestT) {
+          oldestT = t;
+          oldest = key;
+        }
+      });
+      if (oldest == null) break;
+      data.remove(oldest);
+    }
+    final p = await SharedPreferences.getInstance();
+    await p.setString(_key, json.encode(data));
   }
 }

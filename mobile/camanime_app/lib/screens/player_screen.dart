@@ -131,6 +131,9 @@ class _PlayerScreenState extends State<PlayerScreen>
   bool _introSkipped = false;
   bool _outroHandled = false;
   double _speed = 1.0;
+  /// Device-wide speed: what an episode nobody adjusted starts at. Each
+  /// episode's own saved choice sits beside its resume point in [EpisodeSpeed].
+  double _deviceSpeed = 1.0;
   double _volume = 1.0;
   double _brightness = 1.0;
   bool _fullscreen = false;
@@ -306,7 +309,9 @@ class _PlayerScreenState extends State<PlayerScreen>
     _resumeEnabled = p.getBool('app_resume') ?? true;
     final savedRatio = PlayerRatio.fromKey(p.getString(PlayerRatioPrefs.key));
     if (savedRatio != _ratio) setState(() => _ratio = savedRatio);
-    _speed = (p.getDouble('player_speed') ?? 1.0).clamp(0.5, 2.0).toDouble();
+    _deviceSpeed =
+        (p.getDouble('player_speed') ?? 1.0).clamp(0.5, 2.0).toDouble();
+    _speed = _deviceSpeed;
     _volume = (p.getDouble('player_volume') ?? 1.0).clamp(0.0, 1.0).toDouble();
     _brightness =
         (p.getDouble('player_brightness') ?? 1.0).clamp(0.05, 1.0).toDouble();
@@ -351,13 +356,15 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         _video = controller;
         _video!.addListener(_onTick);
-        if (widget.resume &&
+        if (_resumeEnabled &&
+            widget.resume &&
             _progressId.isNotEmpty &&
             current.episode != null) {
           final at =
               await WatchProgress.position(_progressId, current.episode!);
           if (at != null && at > 0) {
-            await _video!.seekTo(Duration(seconds: at));
+            // Positions are stored in milliseconds, like every other seek.
+            await _video!.seekTo(Duration(milliseconds: at));
           }
         }
         await _video!.play();
@@ -611,7 +618,30 @@ class _PlayerScreenState extends State<PlayerScreen>
     _scheduleHide();
   }
 
+  /// Resolves the rate this episode should start at. A saved per-episode
+  /// choice wins; otherwise the episode inherits the last speed used on this
+  /// device. Runs before every source attempt, so auto-advance and switching
+  /// back to an earlier episode both land on the right speed.
+  Future<void> _resolveEpisodeSpeed() async {
+    final id = _progressId;
+    final ep = current.episode ?? widget.episode;
+    final saved = (id.isEmpty || ep == null || ep <= 0)
+        ? null
+        : await EpisodeSpeed.read(id, ep);
+    final next = saved ?? _deviceSpeed;
+    if (!mounted) {
+      _speed = next;
+      return;
+    }
+    if ((next - _speed).abs() > 0.001) {
+      setState(() => _speed = next);
+    } else {
+      _speed = next;
+    }
+  }
+
   Future<void> _tryUrls() async {
+    await _resolveEpisodeSpeed();
     final urls = _urls;
     if (urls.isEmpty) {
       if (mounted) {
@@ -2047,12 +2077,25 @@ class _PlayerScreenState extends State<PlayerScreen>
                         selected: _speed == speed,
                         onSelected: (_) async {
                           setSheet(() => _speed = speed);
+                          setState(() => _speed = speed);
                           _applySpeed();
+                          _deviceSpeed = speed;
                           final p = await SharedPreferences.getInstance();
                           await p.setDouble('player_speed', speed);
+                          final id = _progressId;
+                          final ep = current.episode ?? widget.episode;
+                          if (id.isNotEmpty && ep != null && ep > 0) {
+                            await EpisodeSpeed.write(id, ep, speed);
+                          }
                         },
                       ),
                   ]),
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('Remembered for this episode',
+                        style:
+                            TextStyle(fontSize: 11, color: CamColors.inkDim)),
+                  ),
                   const SizedBox(height: 12),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,

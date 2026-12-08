@@ -14,7 +14,7 @@ import 'models.dart' show apiHost;
 
 /// Build identity reported to the server. Kept here so the gate has no
 /// dependency on the UI layer (and no import cycle through main.dart).
-const String kAppVersion = '2.19.9';
+const String kAppVersion = '2.19.10';
 const int kAppBuildNumber = 45;
 
 /// Server-driven release policy.
