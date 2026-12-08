@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.6";
-export const LATEST_BUILD = 44;
+export const LATEST_VERSION = "2.19.7";
+export const LATEST_BUILD = 45;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,12 +23,18 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "9a1f1e8c8f94b25005b5e7cc5f3d17d40c7ca71d93b0455bf64d043b637fdf42";
+export const APK_SHA256 = "e19158857380f22e69d1fbb0faf4bf18185ee10bcc91747ecc85c578bc19cc70";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
+  "Build 45: English subtitles are now drawn in the player itself. Every " +
+  "episode with a published English track shows soft subtitles over the video " +
+  "(VTT and SRT both parse), and the CC button in the player turns them off " +
+  "and back on, remembering the choice. The DUB switch and the episode rows " +
+  "now agree too — a title the source says has no dub no longer badges " +
+  "episodes as dubbed while the switch reads DUB · SOON. " +
   "Build 44.1: the download is signed with CamAnime's own release key instead of the Android debug certificate, which is what made the APK refuse to install. Existing installs must be removed once because the key changed. Build 45: the DUB switch and the episode rows now agree — a title the source says has no dub no longer badges episodes as dubbed while the switch reads DUB · SOON. Downloads no longer offer a resolver page as a saveable file. Build 44: downloads actually finish. A full episode is hundreds of HLS " +
   "segments, and the server spent its whole request budget measuring them " +
   "before streaming, so every saved episode arrived empty; long episodes are " +

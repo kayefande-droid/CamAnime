@@ -80,6 +80,7 @@ class PlayerScreen extends StatefulWidget {
     this.dubAvailable,
     this.onAudioSwitch,
     this.onServerFallback,
+    this.subtitles = const [],
   });
 
   final String? animeId;
@@ -94,6 +95,10 @@ class PlayerScreen extends StatefulWidget {
   /// initialise: the caller opens the provider's own player instead of leaving
   /// the viewer on a dead screen. Called at most once per episode load.
   final Future<void> Function()? onServerFallback;
+
+  /// Subtitle tracks for the first source, used when the source entry itself
+  /// carries none (older bundles) or when the playlist is built from paths.
+  final List<SubtitleTrack> subtitles;
 
   // -- Deprecated explicitAspect kept for binary compatibility with callers --
 
@@ -168,6 +173,14 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// The provider player is offered once per episode load, never in a loop.
   bool _serverFallbackTried = false;
 
+  /// English soft subtitles: cues for the loaded episode, painted over the
+  /// video at the current position. Off stays off across episodes.
+  List<SubtitleCue> _cues = const [];
+  SubtitleTrack? _subTrack;
+  bool _subsOn = true;
+  bool _subsLoading = false;
+  int _cueIndex = 0;
+
   bool _awake = false;
   late bool _local;
   EpisodeSource? _variant;
@@ -232,6 +245,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               label: widget.label,
               mirrors: widget.mirrors,
               episode: widget.episode,
+              subtitles: widget.subtitles,
             )
           ]
         : List.of(widget.playlist);
@@ -293,6 +307,7 @@ class _PlayerScreenState extends State<PlayerScreen>
         (p.getDouble('player_brightness') ?? 1.0).clamp(0.05, 1.0).toDouble();
     _autoSkipIntro = p.getBool('player_skip_intro') ?? true;
     _autoSkipOutro = p.getBool('player_skip_outro') ?? true;
+    _subsOn = p.getBool('player_subtitles') ?? true;
     _dataSaver = p.getBool('app_data_saver') ?? false;
     if (_dataSaver && _episodeVariants.isNotEmpty) {
       final low = _episodeVariants
@@ -449,7 +464,81 @@ class _PlayerScreenState extends State<PlayerScreen>
           : 'Connecting to CamAnime servers…';
     });
     await _disposePlayback();
+    unawaited(_loadSubtitles());
     await _tryUrls();
+  }
+
+  /// Fetches the English track for the current episode and parses its cues.
+  /// Subtitles are additive: a failed fetch never blocks playback.
+  Future<void> _loadSubtitles() async {
+    final tracks = current.subtitles.isNotEmpty
+        ? current.subtitles
+        : widget.subtitles;
+    final track = _local ? null : englishSubtitleTrack(tracks);
+    _cueIndex = 0;
+    if (track == null) {
+      if (mounted) {
+        setState(() {
+          _subTrack = null;
+          _cues = const [];
+          _subsLoading = false;
+        });
+      }
+      return;
+    }
+    setState(() {
+      _subTrack = track;
+      _cues = const [];
+      _subsLoading = true;
+    });
+    try {
+      final uri = Uri.tryParse(track.url)!;
+      final full = uri.hasScheme ? uri : Uri.parse('$apiHost${track.url}');
+      final response =
+          await http.get(full).timeout(const Duration(seconds: 20));
+      if (!mounted || !identical(_subTrack, track)) return;
+      final cues = response.statusCode == 200
+          ? parseSubtitleCues(response.body)
+          : const <SubtitleCue>[];
+      setState(() {
+        _cues = cues;
+        _subsLoading = false;
+      });
+    } catch (_) {
+      if (mounted && identical(_subTrack, track)) {
+        setState(() => _subsLoading = false);
+      }
+    }
+  }
+
+  /// The cue that should be on screen at [posMs], or null between cues.
+  SubtitleCue? _cueAt(int posMs) {
+    final cues = _cues;
+    if (cues.isEmpty) return null;
+    var i = _cueIndex.clamp(0, cues.length - 1);
+    // Cue times are sorted; stepping from the last hit is cheap and handles
+    // both forward playback and seeks without scanning the whole track.
+    while (i > 0 && posMs < cues[i].startMs) {
+      i -= 1;
+    }
+    while (i + 1 < cues.length && posMs >= cues[i + 1].startMs) {
+      i += 1;
+    }
+    _cueIndex = i;
+    final cue = cues[i];
+    return posMs >= cue.startMs && posMs < cue.endMs ? cue : null;
+  }
+
+  Future<void> _toggleSubtitles() async {
+    setState(() => _subsOn = !_subsOn);
+    final enabled = _subsOn;
+    if (enabled && _cues.isEmpty && !_subsLoading && _subTrack != null) {
+      unawaited(_loadSubtitles());
+    }
+    _snack(enabled ? 'Subtitles on (English)' : 'Subtitles off');
+    final p = await SharedPreferences.getInstance();
+    await p.setBool('player_subtitles', enabled);
+    _scheduleHide();
   }
 
   Future<void> _tryUrls() async {
@@ -1108,6 +1197,7 @@ class _PlayerScreenState extends State<PlayerScreen>
             fit: StackFit.expand,
             children: [
               if (ready) _videoFrame(v, videoAspect) else _buildPending(),
+              if (ready) _subtitleLayer(),
               if (ready) _controlsOverlay(),
             ],
           ),
@@ -1138,6 +1228,43 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     );
   }
+  /// English soft subtitles drawn over the video. They stay readable with the
+  /// controls hidden, so the layer only repaints when the cue changes.
+  Widget _subtitleLayer() {
+    if (!_subsOn || _local) return const SizedBox.shrink();
+    final cue = _cueAt(_dragMs ?? _posMs);
+    if (cue == null) return const SizedBox.shrink();
+    return Positioned(
+      left: 12,
+      right: 12,
+      bottom: _fullscreen ? 84 : 68,
+      child: IgnorePointer(
+        child: Center(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.62),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              cue.text,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                height: 1.28,
+                fontWeight: FontWeight.w600,
+                shadows: [
+                  Shadow(blurRadius: 4, color: Colors.black, offset: Offset(0, 1)),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildPending() {
     if (_error != null) {
       return _PlaybackError(
@@ -1233,6 +1360,21 @@ class _PlayerScreenState extends State<PlayerScreen>
                         ),
                       ],
                     ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: _subTrack == null
+                      ? 'No English subtitles for this episode'
+                      : (_subsOn ? 'Turn subtitles off' : 'Turn subtitles on'),
+                  onPressed: _subTrack == null ? null : _toggleSubtitles,
+                  icon: Icon(
+                    _subsOn && _subTrack != null
+                        ? Icons.closed_caption_rounded
+                        : Icons.closed_caption_off_rounded,
+                    color: _subTrack == null
+                        ? Colors.white30
+                        : (_subsOn ? CamColors.accent : Colors.white),
+                    size: 21,
                   ),
                 ),
                 IconButton(
@@ -2040,4 +2182,80 @@ class _PlaybackError extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// One timed subtitle line, in milliseconds from the start of the episode.
+class SubtitleCue {
+  final int startMs;
+  final int endMs;
+  final String text;
+
+  const SubtitleCue(this.startMs, this.endMs, this.text);
+}
+
+/// `00:01:02.500`, `00:01:02,500` and `01:02.5` all mean a time in this player.
+int? _timecodeMs(String raw) {
+  final match = RegExp(r'(\d+):(\d{1,2}):(\d{1,2})[.,](\d{1,3})|(\d{1,2}):(\d{1,2})[.,](\d{1,3})')
+      .firstMatch(raw.trim());
+  if (match == null) return null;
+  int part(int index) => int.tryParse(match.group(index) ?? '') ?? 0;
+  final int hours;
+  final int minutes;
+  final int seconds;
+  final int millis;
+  if (match.group(1) != null) {
+    hours = part(1);
+    minutes = part(2);
+    seconds = part(3);
+    millis = int.parse(part(4).toString().padRight(3, '0').substring(0, 3));
+  } else {
+    hours = 0;
+    minutes = part(5);
+    seconds = part(6);
+    millis = int.parse(part(7).toString().padRight(3, '0').substring(0, 3));
+  }
+  return ((hours * 60 + minutes) * 60 + seconds) * 1000 + millis;
+}
+
+/// Parses WebVTT or SRT into sorted cues.
+///
+/// Providers ship both formats and disagree on line endings, so the parser is
+/// deliberately permissive: any block with a `start --> end` line becomes a
+/// cue, tags are stripped, and malformed blocks are skipped rather than
+/// aborting the whole track.
+List<SubtitleCue> parseSubtitleCues(String body) {
+  final out = <SubtitleCue>[];
+  final text = body.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
+  for (final block in text.split(RegExp(r'\n{2,}'))) {
+    final lines = block.split('\n');
+    if (lines.isEmpty) continue;
+    var timingIndex = -1;
+    for (var i = 0; i < lines.length; i += 1) {
+      if (lines[i].contains('-->')) {
+        timingIndex = i;
+        break;
+      }
+    }
+    if (timingIndex < 0) continue;
+    final parts = lines[timingIndex].split('-->');
+    if (parts.length != 2) continue;
+    final start = _timecodeMs(parts[0]);
+    final end = _timecodeMs(parts[1].trim().split(RegExp(r'\s')).first);
+    if (start == null || end == null || end <= start) continue;
+    final textLines = lines
+        .skip(timingIndex + 1)
+        .map((line) => line
+            .replaceAll(RegExp(r'<[^>]*>'), '')
+            .replaceAll('&amp;', '&')
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&nbsp;', ' ')
+            .trim())
+        .where((line) => line.isNotEmpty)
+        .toList();
+    if (textLines.isEmpty) continue;
+    out.add(SubtitleCue(start, end, textLines.join('\n')));
+  }
+  out.sort((a, b) => a.startMs.compareTo(b.startMs));
+  return out;
 }

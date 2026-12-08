@@ -3583,6 +3583,7 @@ class _DetailScreenState extends State<DetailScreen> {
         animeTitle: title,
         image: (info['image'] ?? '').toString(),
         height: list.first.height,
+        subtitles: list.first.subtitles,
       ));
     }
     if (!mounted) return;
@@ -4116,6 +4117,7 @@ class _DetailScreenState extends State<DetailScreen> {
                   url: sources.first.url,
                   mirrors: sources.skip(1).map((s) => s.url).toList(),
                   variants: sources,
+                  subtitles: sources.first.subtitles,
                   episode: ep,
                   resume: true,
                   fetchEpisode: _sourceForEpisode,

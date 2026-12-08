@@ -22,6 +22,66 @@ const List<String> apiHostFallbacks = [
 /// directly available.
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
 
+/// One subtitle track a provider publishes for an episode.
+///
+/// Providers label tracks loosely ("English", "eng", "en-US"), so [isEnglish]
+/// normalises the language instead of matching raw labels.
+class SubtitleTrack {
+  final String url;
+  final String lang;
+  final bool isDefault;
+
+  const SubtitleTrack({
+    required this.url,
+    this.lang = 'English',
+    this.isDefault = false,
+  });
+
+  bool get isEnglish {
+    final l = lang.trim().toLowerCase();
+    if (l.isEmpty) return false;
+    if (l.contains('english')) return true;
+    final code = l.split(RegExp(r'[-_ ]')).first;
+    return code == 'en' || code == 'eng';
+  }
+}
+
+/// The track to burn into the video: English when published, otherwise the
+/// provider's default, otherwise the only track it sent.
+SubtitleTrack? englishSubtitleTrack(List<SubtitleTrack> tracks) {
+  if (tracks.isEmpty) return null;
+  for (final track in tracks) {
+    if (track.isEnglish) return track;
+  }
+  for (final track in tracks) {
+    if (track.isDefault) return track;
+  }
+  return tracks.first;
+}
+
+/// Subtitle tracks carried by one raw server entry in an episode bundle.
+List<SubtitleTrack> subtitleTracksFromServer(
+  Map raw,
+  String Function(String) absolute,
+) {
+  final out = <SubtitleTrack>[];
+  final seen = <String>{};
+  final list = (raw['subtitles'] as List?) ?? const [];
+  for (final entry in list) {
+    if (entry is! Map) continue;
+    final url = (entry['url'] ?? '').toString();
+    if (url.isEmpty) continue;
+    final full = absolute(url);
+    if (!seen.add(full)) continue;
+    out.add(SubtitleTrack(
+      url: full,
+      lang: (entry['lang'] ?? 'English').toString(),
+      isDefault: entry['default'] == true,
+    ));
+  }
+  return out;
+}
+
 /// One playable episode, carrying enough context for resume and back-to-back
 /// playback without leaking UI state through globals.
 ///
@@ -39,6 +99,9 @@ class EpisodeSource {
   /// Pixel height advertised by the provider (0 when it does not say).
   final int height;
 
+  /// Subtitle tracks this server publishes (already absolute URLs).
+  final List<SubtitleTrack> subtitles;
+
   const EpisodeSource({
     required this.url,
     required this.label,
@@ -48,11 +111,17 @@ class EpisodeSource {
     this.animeTitle = '',
     this.image = '',
     this.height = 0,
+    this.subtitles = const [],
   });
 
   String get qualityLabel => height > 0 ? '${height}p' : 'Source';
 
-  EpisodeSource copyWith({String? url, List<String>? mirrors}) => EpisodeSource(
+  EpisodeSource copyWith({
+    String? url,
+    List<String>? mirrors,
+    List<SubtitleTrack>? subtitles,
+  }) =>
+      EpisodeSource(
         url: url ?? this.url,
         label: label,
         animeId: animeId,
@@ -61,6 +130,7 @@ class EpisodeSource {
         animeTitle: animeTitle,
         image: image,
         height: height,
+        subtitles: subtitles ?? this.subtitles,
       );
 }
 
@@ -116,6 +186,7 @@ List<EpisodeSource> episodeSourcesFromBundle(
       animeTitle: animeTitle,
       image: image,
       height: height,
+      subtitles: subtitleTracksFromServer(raw, absolute),
     ));
   }
 
