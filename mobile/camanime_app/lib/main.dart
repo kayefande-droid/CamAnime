@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'dart:ui' as ui;
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -1759,6 +1760,52 @@ Future<void> markDubAvailability(List items, void Function() refresh) async {
   }
 }
 
+/// One-shot entrance for a home-page block: fades and rises a little, with a
+/// small stagger per block so the page settles in order instead of popping.
+class _RiseIn extends StatefulWidget {
+  final int index;
+  final Widget child;
+  const _RiseIn({required this.index, required this.child});
+  @override
+  State<_RiseIn> createState() => _RiseInState();
+}
+
+class _RiseInState extends State<_RiseIn> with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _curve;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 420));
+    _curve = CurvedAnimation(parent: _controller, curve: Curves.easeOutCubic);
+    final delay = (widget.index * 55).clamp(0, 440).toInt();
+    Future<void>.delayed(Duration(milliseconds: delay), () {
+      if (mounted) _controller.forward();
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _curve,
+        builder: (_, child) => Opacity(
+          opacity: _curve.value,
+          child: Transform.translate(
+            offset: Offset(0, (1 - _curve.value) * 18),
+            child: child,
+          ),
+        ),
+        child: widget.child,
+      );
+}
+
 class PosterCard extends StatelessWidget {
   final Map item;
   final double width;
@@ -1783,9 +1830,14 @@ class PosterCard extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: AspectRatio(
-              aspectRatio: 2 / 2.85,
+              // Real posters are 2:3. Anything else crops the art or leaves a
+              // letterbox, which is what made the cards look sloppy.
+              aspectRatio: 2 / 3,
               child: Stack(fit: StackFit.expand, children: [
-                CachedPosterImage(url: (item['image'] ?? '').toString()),
+                CachedPosterImage(
+                  url: (item['image'] ?? '').toString(),
+                  decodeWidth: (width * 3).round(),
+                ),
                 if (item['dub'] == true)
                   Positioned(
                     top: 6,
@@ -1837,7 +1889,23 @@ class PosterCard extends StatelessWidget {
 
 class CachedPosterImage extends StatefulWidget {
   final String url;
-  const CachedPosterImage({super.key, required this.url});
+
+  /// How the file is painted into its box. A poster in a portrait card uses
+  /// [BoxFit.cover]; artwork dropped into a wide stage uses [BoxFit.contain]
+  /// through [AnimeArtwork] instead of being cropped to a strip.
+  final BoxFit fit;
+  final Alignment alignment;
+
+  /// Decode width. Posters are cached at a few hundred pixels wide, so a grid
+  /// of them no longer decodes every full-resolution JPEG into memory.
+  final int? decodeWidth;
+  const CachedPosterImage({
+    super.key,
+    required this.url,
+    this.fit = BoxFit.cover,
+    this.alignment = Alignment.center,
+    this.decodeWidth,
+  });
   @override
   State<CachedPosterImage> createState() => _CachedPosterImageState();
 }
@@ -1917,8 +1985,15 @@ class _CachedPosterImageState extends State<CachedPosterImage> {
   @override
   Widget build(BuildContext context) {
     if (cachedFile != null) {
-      return Image.file(cachedFile!,
-          fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallback());
+      return Image.file(
+        cachedFile!,
+        fit: widget.fit,
+        alignment: widget.alignment,
+        cacheWidth: widget.decodeWidth,
+        filterQuality: FilterQuality.medium,
+        gaplessPlayback: true,
+        errorBuilder: (_, __, ___) => _fallback(),
+      );
     }
     if (loading) {
       return Container(
@@ -1936,6 +2011,91 @@ class _CachedPosterImageState extends State<CachedPosterImage> {
       color: card2,
       alignment: Alignment.center,
       child: const Icon(Icons.movie_outlined, color: muted, size: 30));
+}
+
+/// Wide artwork that never squashes a portrait poster.
+///
+/// The catalogue serves one portrait poster for most titles and no separate
+/// wide banner, so filling a 16:9 stage with it cropped the art down to a thin
+/// strip (and looked blurred and sloppy on the home hero). When the only art
+/// available is a poster, that poster is softened into the backdrop and a
+/// properly proportioned copy is placed on top instead of being stretched.
+class AnimeArtwork extends StatelessWidget {
+  final String image;
+  final String poster;
+  final bool showPoster;
+  final Alignment posterAlignment;
+  final int decodeWidth;
+
+  const AnimeArtwork({
+    super.key,
+    required this.image,
+    this.poster = '',
+    this.showPoster = false,
+    this.posterAlignment = Alignment.center,
+    this.decodeWidth = 1280,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = image.trim();
+    final art = poster.trim().isNotEmpty ? poster.trim() : wide;
+    final hasTrueWide = wide.isNotEmpty &&
+        (poster.trim().isEmpty || wide != poster.trim());
+    if (hasTrueWide) {
+      return CachedPosterImage(
+          url: wide, alignment: Alignment.topCenter, decodeWidth: decodeWidth);
+    }
+    if (art.isEmpty) {
+      return const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [CamColors.surfaceAlt, CamColors.surfaceHigh],
+          ),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: Stack(fit: StackFit.expand, children: [
+        // Decoded tiny on purpose: it is blurred, so detail is wasted memory.
+        ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
+          child: CachedPosterImage(
+              url: art, alignment: Alignment.topCenter, decodeWidth: 96),
+        ),
+        const DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x55000000), Color(0xCC0C0B0A)],
+            ),
+          ),
+        ),
+        if (showPoster)
+          Align(
+            alignment: posterAlignment,
+            child: FractionallySizedBox(
+              heightFactor: 0.88,
+              child: AspectRatio(
+                aspectRatio: 2 / 3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: CachedPosterImage(
+                    url: art,
+                    alignment: Alignment.topCenter,
+                    decodeWidth:
+                        (decodeWidth * 0.66).round().clamp(96, decodeWidth),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
 }
 
 // ── Tutorial ───────────────────────────────────────────
@@ -1978,6 +2138,14 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
               child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: widget.onDone,
+                        child: const Text('Skip',
+                            style: TextStyle(color: muted, fontSize: 13)),
+                      ),
+                    ),
                     Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
@@ -1987,17 +2155,41 @@ class _TutorialOverlayState extends State<TutorialOverlay> {
                           color: Colors.black, size: 44),
                     ),
                     const SizedBox(height: 18),
-                    Text('Step ${i + 1} of ${steps.length}',
-                        style: const TextStyle(color: muted, fontSize: 12)),
-                    const SizedBox(height: 6),
-                    Text(steps[i][0],
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                            fontSize: 24, fontWeight: FontWeight.w900)),
-                    const SizedBox(height: 8),
-                    Text(steps[i][1],
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: muted, fontSize: 15)),
+                    // One step at a time, cross-faded: the copy no longer jumps
+                    // between screens when you tap Next.
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      switchInCurve: Curves.easeOut,
+                      switchOutCurve: Curves.easeIn,
+                      transitionBuilder: (child, animation) => FadeTransition(
+                        opacity: animation,
+                        child: SlideTransition(
+                          position: Tween<Offset>(
+                                  begin: const Offset(0, 0.06),
+                                  end: Offset.zero)
+                              .animate(animation),
+                          child: child,
+                        ),
+                      ),
+                      child: Column(
+                        key: ValueKey(i),
+                        children: [
+                          Text('Step ${i + 1} of ${steps.length}',
+                              style:
+                                  const TextStyle(color: muted, fontSize: 12)),
+                          const SizedBox(height: 6),
+                          Text(steps[i][0],
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  fontSize: 24, fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 8),
+                          Text(steps[i][1],
+                              textAlign: TextAlign.center,
+                              style:
+                                  const TextStyle(color: muted, fontSize: 15)),
+                        ],
+                      ),
+                    ),
                     const SizedBox(height: 20),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                       for (var k = 0; k < steps.length; k++)
@@ -2419,7 +2611,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
         child: Text(appCredit,
             textAlign: TextAlign.center,
             style: TextStyle(color: muted, fontSize: 12))));
-    return out;
+    // Each block rises into place as the page appears; the stagger keeps the
+    // home page feeling composed rather than snapping in all at once.
+    return [
+      for (var i = 0; i < out.length; i++) _RiseIn(index: i, child: out[i]),
+    ];
   }
 
   /// Opens the full catalogue browser — the same surface the Explore tab uses.
@@ -2464,7 +2660,11 @@ class _HomeTabState extends State<HomeTab> with WidgetsBindingObserver {
             child: SizedBox(
               height: 292,
               child: Stack(fit: StackFit.expand, children: [
-                CachedPosterImage(url: image),
+                AnimeArtwork(
+                  image: image,
+                  poster: (item['image'] ?? '').toString(),
+                  showPoster: image == (item['image'] ?? '').toString(),
+                ),
                 const DecoratedBox(
                     decoration: BoxDecoration(
                         gradient: LinearGradient(
@@ -2764,7 +2964,12 @@ class _SlideshowState extends State<_Slideshow> {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(CamRadius.lg),
                   child: Stack(fit: StackFit.expand, children: [
-                    CachedPosterImage(url: img),
+                    AnimeArtwork(
+                      image: img,
+                      poster: (item['image'] ?? '').toString(),
+                      showPoster:
+                          img == (item['image'] ?? '').toString() || img.isEmpty,
+                    ),
                     const DecoratedBox(
                         decoration: BoxDecoration(
                             gradient: LinearGradient(
@@ -4492,7 +4697,15 @@ class _DetailScreenState extends State<DetailScreen> {
           }
         }),
         onDownload: _downloadEp,
-        imageBuilder: (url) => CachedPosterImage(url: url),
+        poster: (info['image'] ?? '').toString(),
+        imageBuilder: (image, poster) => AnimeArtwork(
+          image: image,
+          poster: poster,
+          showPoster: image.isEmpty || image == poster,
+          // A row thumbnail is 88 px wide; decoding a 1280 px still for it
+          // would undo the point of lazy rows.
+          decodeWidth: 260,
+        ),
       ),
       if (dlStatus.isNotEmpty) ...[
         const SizedBox(height: 8),
@@ -5683,7 +5896,7 @@ class _DetailHero extends StatelessWidget {
     return SizedBox(
       height: 340,
       child: Stack(fit: StackFit.expand, children: [
-        CachedPosterImage(url: backdrop.isNotEmpty ? backdrop : poster),
+        AnimeArtwork(image: backdrop, poster: poster),
         const DecoratedBox(
           decoration: BoxDecoration(
             gradient: LinearGradient(

@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.7";
-export const LATEST_BUILD = 45;
+export const LATEST_VERSION = "2.19.8";
+export const LATEST_BUILD = 46;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,12 +23,23 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "e19158857380f22e69d1fbb0faf4bf18185ee10bcc91747ecc85c578bc19cc70";
+export const APK_SHA256 = "2a77f4e499f9895e102c7f4bd818a371ea13e6ac813aa11c689a4a64cb41e502";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
+  "Build 46: a new mirror source (AnimeSuge) is now part of every episode " +
+  "bundle, so shows that aired this season — including titles that used to " +
+  "open with no episode list at all — now list their episodes and play with " +
+  "SUB and DUB servers and English subtitles. Posters and episode stills are " +
+  "fitted to their real 2:3 / 16:9 shapes instead of being cropped to a strip, " +
+  "posters decode at screen size so grids load faster, subtitles sit in the " +
+  "lower band of the picture instead of across the middle, and the player " +
+  "folds secondary buttons into one menu on narrow screens. Home blocks ease " +
+  "in as the page opens, the tutorial shows Skip and cross-fades between " +
+  "steps, and saved episodes now stitch the 720p rendition by default so a " +
+  "full episode is complete without arriving twice as large as it needs to be. " +
   "Build 45: English subtitles are now drawn in the player itself. Every " +
   "episode with a published English track shows soft subtitles over the video " +
   "(VTT and SRT both parse), and the CC button in the player turns them off " +

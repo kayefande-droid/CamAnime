@@ -11,6 +11,9 @@ import {
   parseAnikotoServers,
   parseMegaplayScript,
   decryptMegaplayEnc,
+  parseAnimeSugeSearch,
+  parseAnimeSugeEpisodes,
+  parseAnimeSugeServers,
   EXPECTED_PROVIDERS,
   missingProviders,
 } from "../src/providers.js";
@@ -114,15 +117,68 @@ const completeBundle = () => ({
     { id: "heaven-mp4-1", provider: "animeheaven" },
     { id: "anikoto-sub-hd-1-1", provider: "anikoto" },
     { id: "anikoto-dub-hd-1-1", provider: "anikoto" },
+    { id: "animesuge-sub-hd-1-1", provider: "animesuge" },
     { id: "embed-vidlink-sub", provider: "vidlink" },
     { id: "embed-vidsrc-sub", provider: "vidsrc" },
   ],
   downloads: [{ label: "Episode 1 Direct MP4 (AnimeHeaven High-Speed)" }],
 });
 
+test("AnimeSuge search keeps the site's suffixed slug and English title", () => {
+  const html = `
+    <div class="item"><a class="poster" href="https://animesuge.cz/anime/full-clearing-another-world-under-a-goddess-with-zero-believers-3ly3k/ep-9">
+      <img data-src="https://cdn.anipixcdn.co/thumbnail/83fedd9f.jpg" alt="Full Clearing Another World under a Goddess with Zero Believers">
+    </a></div>`;
+  const rows = parseAnimeSugeSearch(html);
+  assert.equal(rows.length, 1);
+  assert.equal(
+    rows[0].slug,
+    "full-clearing-another-world-under-a-goddess-with-zero-believers-3ly3k",
+    "the random suffix is part of the slug; rebuilding it 404s",
+  );
+  assert.equal(rows[0].title, "Full Clearing Another World under a Goddess with Zero Believers");
+  assert.equal(rows[0].provider, "animesuge");
+});
+
+test("AnimeSuge episodes read data-ids and the spoken episode number", () => {
+  const html = `
+    <a href="#" data-id="135669" title="Episode 1" data-num="Episode 1" data-mal="63292" data-timestamp="1795963202" data-slug="1" data-sub="1" data-dub="1" data-ids="abc123">
+      <span class="number">1</span></a>`;
+  const rows = parseAnimeSugeEpisodes(html);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].num, 1, '"Episode 1" must parse as 1, not NaN');
+  assert.equal(rows[0].data_ids, "abc123");
+  assert.equal(rows[0].has_sub, true);
+  assert.equal(rows[0].has_dub, true);
+});
+
+test("AnimeSuge servers inherit the sub/dub group they sit under", () => {
+  const html = `
+    <div class="server-type type" data-type="sub"><div class="server-list">
+      <div class="server" data-ep-id="1" data-sv-id="323" data-link-id="SUB_LINK"><div><span>HD-2</span></div></div>
+    </div></div>
+    <div class="server-type type" data-type="dub"><div class="server-list">
+      <div class="server" data-ep-id="1" data-sv-id="323" data-link-id="DUB_LINK"><div><span>HD-2</span></div></div>
+    </div></div>`;
+  const rows = parseAnimeSugeServers(html);
+  assert.deepEqual(
+    rows.map((r) => [r.name, r.type, r.link_id]),
+    [
+      ["HD-2", "sub", "SUB_LINK"],
+      ["HD-2", "dub", "DUB_LINK"],
+    ],
+  );
+});
+
 test("a complete bundle lists every expected provider", () => {
   assert.deepEqual(missingProviders(completeBundle()), []);
-  assert.deepEqual(EXPECTED_PROVIDERS, ["animeheaven", "anikoto", "vidlink", "vidsrc"]);
+  assert.deepEqual(EXPECTED_PROVIDERS, [
+    "animeheaven",
+    "anikoto",
+    "animesuge",
+    "vidlink",
+    "vidsrc",
+  ]);
 });
 
 test("losing a provider or its only mirror is a regression", () => {

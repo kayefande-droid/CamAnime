@@ -225,11 +225,11 @@ const SOURCE_TTL_SECONDS = 15 * 60;
 const SOURCE_MEMO = new Map();
 const SOURCE_INFLIGHT = new Map();
 
-// v4: bundles now carry `playable`/`unverified`, so the app can tell a real
-// source from a backup embed. The version segment retires cached bundles that
-// still present a dead two-server chooser as if it were playable.
+// v5: bundles now include the AnimeSuge provider. Bumping the version retires
+// the bundles cached before it, which listed no playable server for the new
+// seasonal titles and would otherwise keep doing so for a day.
 function sourceCacheUrl(id, ep, audio) {
-  return new Request(`https://ca-cache.internal/v4/episode-sources/${id}/${ep}?audio=${audio}`);
+  return new Request(`https://ca-cache.internal/v5/episode-sources/${id}/${ep}?audio=${audio}`);
 }
 
 async function readSourceCache(id, ep, audio) {
@@ -272,7 +272,7 @@ export async function cachedEpisodeSources(env, id, ep, audio = "sub") {
   const cached = await readSourceCache(id, n, audio);
   if (cached) return cached;
 
-  const key = `v4:${id}:${n}:${audio}`;
+  const key = `v5:${id}:${n}:${audio}`;
 
   // D1 keeps a resolved bundle for a day, so an edge eviction or a suspended
   // Render does not send the next visitor back through the scrapers.

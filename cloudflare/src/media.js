@@ -207,6 +207,16 @@ async function fetchPlaylistText(url, ref) {
   return { text, base: res.url || url.toString() };
 }
 
+/**
+ * Resolution a stitched download uses when the client does not ask for one.
+ *
+ * Without a cap the stitcher picked the largest rendition of the master
+ * playlist, so one episode could arrive as a 700 MB 1080p file. 720p is the
+ * provider's own encode (nothing is re-encoded) and keeps a full episode in the
+ * usual 200-450 MB range.
+ */
+export const DEFAULT_DOWNLOAD_HEIGHT = 720;
+
 /** Highest rendition at or below [height] (``0`` = best available). */
 export function pickVariant(text, baseUrl, height) {
   const lines = String(text || "").split(/\r?\n/);
@@ -290,7 +300,8 @@ async function hlsDownload(raw, ref, request, { title = "", height = 0 } = {}) {
 
   let media = first;
   if (/#EXT-X-STREAM-INF/i.test(first.text)) {
-    const variant = pickVariant(first.text, first.base, height);
+    const cap = height > 0 ? height : DEFAULT_DOWNLOAD_HEIGHT;
+    const variant = pickVariant(first.text, first.base, cap);
     if (!variant) return new Response("No playable variant", { status: 502, headers: cors() });
     let variantUrl;
     try {

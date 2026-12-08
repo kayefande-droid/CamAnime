@@ -1228,38 +1228,82 @@ class _PlayerScreenState extends State<PlayerScreen>
       ),
     );
   }
-  /// English soft subtitles drawn over the video. They stay readable with the
-  /// controls hidden, so the layer only repaints when the cue changes.
+  /// English soft subtitles drawn over the video.
+  ///
+  /// Placement follows the picture, not the widget: in a letterboxed frame the
+  /// lowest band of the black area is used, so a cue is clearly below the
+  /// action instead of sitting across the middle of the episode. When the
+  /// picture fills the frame the cue sits just above the control bar (or just
+  /// above the bottom edge while the controls are hidden), never in the centre.
   Widget _subtitleLayer() {
     if (!_subsOn || _local) return const SizedBox.shrink();
     final cue = _cueAt(_dragMs ?? _posMs);
     if (cue == null) return const SizedBox.shrink();
-    return Positioned(
-      left: 12,
-      right: 12,
-      bottom: _fullscreen ? 84 : 68,
+    return Positioned.fill(
       child: IgnorePointer(
-        child: Center(
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.62),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              cue.text,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 15,
-                height: 1.28,
-                fontWeight: FontWeight.w600,
-                shadows: [
-                  Shadow(blurRadius: 4, color: Colors.black, offset: Offset(0, 1)),
-                ],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final w = box.maxWidth;
+            final h = box.maxHeight;
+            final v = _video;
+            final va = (v != null && v.value.isInitialized && v.value.aspectRatio > 0)
+                ? v.value.aspectRatio
+                : 16 / 9;
+            // Height of the black band under a contain-fitted picture. Putting
+            // the cue in this band keeps it off the video entirely.
+            double letterbox = 0;
+            if (_ratio.videoFit == BoxFit.contain && w > 0 && h > 0) {
+              final pictureHeight = w / va;
+              if (pictureHeight < h) letterbox = (h - pictureHeight) / 2;
+            }
+            final controls = _showControls ? (_fullscreen ? 92.0 : 72.0) : 0.0;
+            final gap = h < 240 ? 6.0 : 12.0;
+            final bottom = letterbox > 18
+                ? letterbox * 0.55 + gap
+                : gap + controls;
+            final fontSize = (h * 0.045).clamp(12.0, 19.0).toDouble();
+            return Padding(
+              padding: EdgeInsets.only(
+                left: w * 0.06,
+                right: w * 0.06,
+                bottom: bottom,
               ),
-            ),
-          ),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.68),
+                      borderRadius: BorderRadius.circular(7),
+                      border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.08)),
+                    ),
+                    child: Text(
+                      cue.text,
+                      textAlign: TextAlign.center,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: fontSize,
+                        height: 1.25,
+                        fontWeight: FontWeight.w600,
+                        shadows: const [
+                          Shadow(
+                              blurRadius: 4,
+                              color: Colors.black,
+                              offset: Offset(0, 1)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
@@ -1296,6 +1340,14 @@ class _PlayerScreenState extends State<PlayerScreen>
     final total =
         _durMs > 0 ? _durMs : (_video?.value.duration.inMilliseconds ?? 0);
     final pos = (_dragMs ?? _posMs).clamp(0, total == 0 ? 0 : total);
+    // Narrow phones and short landscape windows both run out of room for six
+    // trailing icons on one row, so the secondary actions fold into one menu
+    // instead of squeezing the episode title to nothing.
+    final view = MediaQuery.sizeOf(context);
+    final compact = view.width < 430;
+    final short = view.height < 420;
+    final playSize = short ? 46.0 : 58.0;
+    final playGap = short ? 10.0 : 18.0;
     return AnimatedOpacity(
       opacity: _showControls ? 1 : 0,
       duration: const Duration(milliseconds: 180),
@@ -1377,22 +1429,57 @@ class _PlayerScreenState extends State<PlayerScreen>
                     size: 21,
                   ),
                 ),
-                IconButton(
-                  tooltip: _fullscreen ? 'Exit fullscreen' : 'Fullscreen',
-                  onPressed: _toggleFullscreen,
-                  icon: Icon(
-                      _fullscreen
-                          ? Icons.fullscreen_exit_rounded
-                          : Icons.fullscreen_rounded,
-                      color: Colors.white,
-                      size: 21),
-                ),
-                IconButton(
-                  tooltip: 'Play in mini-player',
-                  onPressed: _minimize,
-                  icon: const Icon(Icons.picture_in_picture_alt_rounded,
-                      color: Colors.white, size: 20),
-                ),
+                if (compact)
+                  PopupMenuButton<String>(
+                    tooltip: 'More player options',
+                    color: CamColors.surface,
+                    icon: const Icon(Icons.more_vert_rounded,
+                        color: Colors.white, size: 20),
+                    onSelected: (value) {
+                      if (value == 'full') _toggleFullscreen();
+                      if (value == 'mini') _minimize();
+                    },
+                    itemBuilder: (_) => [
+                      PopupMenuItem(
+                        value: 'full',
+                        child: Row(children: [
+                          Icon(
+                              _fullscreen
+                                  ? Icons.fullscreen_exit_rounded
+                                  : Icons.fullscreen_rounded,
+                              size: 18),
+                          const SizedBox(width: 10),
+                          Text(_fullscreen ? 'Exit fullscreen' : 'Fullscreen'),
+                        ]),
+                      ),
+                      const PopupMenuItem(
+                        value: 'mini',
+                        child: Row(children: [
+                          Icon(Icons.picture_in_picture_alt_rounded, size: 18),
+                          SizedBox(width: 10),
+                          Text('Mini-player'),
+                        ]),
+                      ),
+                    ],
+                  )
+                else ...[
+                  IconButton(
+                    tooltip: _fullscreen ? 'Exit fullscreen' : 'Fullscreen',
+                    onPressed: _toggleFullscreen,
+                    icon: Icon(
+                        _fullscreen
+                            ? Icons.fullscreen_exit_rounded
+                            : Icons.fullscreen_rounded,
+                        color: Colors.white,
+                        size: 21),
+                  ),
+                  IconButton(
+                    tooltip: 'Play in mini-player',
+                    onPressed: _minimize,
+                    icon: const Icon(Icons.picture_in_picture_alt_rounded,
+                        color: Colors.white, size: 20),
+                  ),
+                ],
               ]),
             ),
             Center(
@@ -1404,7 +1491,7 @@ class _PlayerScreenState extends State<PlayerScreen>
                     label: 'Back 10 seconds',
                     onTap: () => _skip(-10),
                   ),
-                  const SizedBox(width: 18),
+                  SizedBox(width: playGap),
                   _roundButton(
                     icon: _ended
                         ? Icons.replay_rounded
@@ -1416,10 +1503,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                         : (_video?.value.isPlaying ?? false)
                             ? 'Pause'
                             : 'Play',
-                    size: 58,
+                    size: playSize,
                     onTap: _togglePlay,
                   ),
-                  const SizedBox(width: 18),
+                  SizedBox(width: playGap),
                   _roundButton(
                     icon: Icons.forward_10_rounded,
                     label: 'Forward 10 seconds',
@@ -1482,9 +1569,10 @@ class _PlayerScreenState extends State<PlayerScreen>
                     ),
                   ),
                 ),
-                Text(_clock(total),
-                    style:
-                        const TextStyle(color: Colors.white70, fontSize: 11.5)),
+                if (view.width >= 340)
+                  Text(_clock(total),
+                      style: const TextStyle(
+                          color: Colors.white70, fontSize: 11.5)),
                 IconButton(
                   tooltip: 'Playback settings',
                   onPressed: _openSettings,

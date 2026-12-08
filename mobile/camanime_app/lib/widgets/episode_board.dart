@@ -67,7 +67,14 @@ class EpisodeBoard extends StatefulWidget {
   final ValueChanged<int> onPlay;
   final void Function(int ep, bool select) onToggleSelect;
   final ValueChanged<int> onDownload;
-  final Widget Function(String url) imageBuilder;
+
+  /// Builds the row artwork from the episode's own still ([image]) and the
+  /// title's portrait [poster]. Providers rarely publish a still, so the poster
+  /// is what keeps the landscape thumbnail filled instead of blank.
+  final Widget Function(String image, String poster) imageBuilder;
+
+  /// The anime's portrait poster, used when the episode has no still of its own.
+  final String poster;
 
   const EpisodeBoard({
     super.key,
@@ -78,6 +85,7 @@ class EpisodeBoard extends StatefulWidget {
     required this.onToggleSelect,
     required this.onDownload,
     required this.imageBuilder,
+    this.poster = '',
     this.previews = const {},
     this.progress = const {},
     this.dubEpisodes = const {},
@@ -406,7 +414,8 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
 
   Widget _thumb(int ep, EpisodePreview? preview, bool completed,
       bool downloading, DownloadTask? task) {
-    final hasImage = preview != null && preview.image.isNotEmpty;
+    final still = preview?.image ?? '';
+    final hasImage = still.isNotEmpty || widget.poster.isNotEmpty;
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: SizedBox(
@@ -414,7 +423,7 @@ class _EpisodeBoardState extends State<EpisodeBoard> {
         height: 50,
         child: Stack(fit: StackFit.expand, children: [
           if (hasImage)
-            widget.imageBuilder(preview.image)
+            widget.imageBuilder(still, widget.poster)
           else
             Container(
               decoration: const BoxDecoration(
