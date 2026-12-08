@@ -147,6 +147,29 @@ String streamQualityLabel(String preference) {
 ///
 /// Ordering is what makes playback feel fast: the preferred audio first, then
 /// the best source inside the user's quality cap, so a 720p cap never starts a
+/// The English subtitle track published anywhere in this episode's bundle.
+///
+/// A download needs one concrete file, so servers are scanned in order and the
+/// first English track wins. When a provider labels its only track without a
+/// language, that track is used instead so the saved episode still shows
+/// English text rather than no subtitles at all.
+String englishSubtitleUrlFromBundle(
+  Map bundle,
+  String Function(String) absolute,
+) {
+  String? fallback;
+  for (final raw in (bundle['servers'] as List?) ?? const []) {
+    if (raw is! Map) continue;
+    final tracks = subtitleTracksFromServer(raw, absolute);
+    for (final track in tracks) {
+      if (track.url.trim().isEmpty) continue;
+      if (track.isEnglish) return track.url;
+      fallback ??= track.url;
+    }
+  }
+  return fallback ?? '';
+}
+
 /// 1080p stream by accident and never drops below 480p when a 480p exists.
 List<EpisodeSource> episodeSourcesFromBundle(
   Map bundle, {

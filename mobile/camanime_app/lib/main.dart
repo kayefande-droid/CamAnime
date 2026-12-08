@@ -2937,103 +2937,212 @@ class _SlideshowState extends State<_Slideshow> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      SizedBox(
-        height: 210,
-        child: PageView.builder(
-          controller: _ctrl,
-          onPageChanged: (i) => setState(() => _page = i),
-          itemCount: widget.items.length,
-          itemBuilder: (_, i) {
-            final item = widget.items[i] as Map;
-            final img = (item['banner'] ?? item['image'] ?? '').toString();
-            // The rank shown is the one the metadata source published, never
-            // the slide's position in this carousel.
-            final slideRank = itemRankLabel(item, 'trending') ??
-                itemRankLabel(item, 'rated') ??
-                itemRankLabel(item, 'popular');
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              child: GestureDetector(
-                onTap: () => Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (_) => DetailScreen(
-                            animeId: item['id'].toString(),
-                            title: (item['title'] ?? 'Anime').toString()))),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(CamRadius.lg),
-                  child: Stack(fit: StackFit.expand, children: [
-                    AnimeArtwork(
-                      image: img,
-                      poster: (item['image'] ?? '').toString(),
-                      showPoster:
-                          img == (item['image'] ?? '').toString() || img.isEmpty,
-                    ),
-                    const DecoratedBox(
-                        decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                          Color(0x08000000),
-                          Color(0xE60C0B0A)
-                        ]))),
-                    Positioned(
-                        left: 14,
-                        right: 14,
-                        bottom: 12,
-                        child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (slideRank != null)
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 7, vertical: 3),
-                                  decoration: BoxDecoration(
-                                      color: CamColors.accent,
-                                      borderRadius: BorderRadius.circular(
-                                          CamRadius.sm)),
-                                  child: Text(slideRank.toUpperCase(),
-                                      style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.w900,
-                                          letterSpacing: 1.1))),
-                              const SizedBox(height: 6),
-                              Text((item['title'] ?? '').toString(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: -0.5)),
-                              const SizedBox(height: 2),
-                              Text('Tap to watch · stream & download free',
-                                  style: const TextStyle(
-                                      fontSize: 10.5,
-                                      color: CamColors.inkDim)),
-                            ])),
-                  ]),
+    return LayoutBuilder(builder: (context, constraints) {
+      // One slide, sized from the width it is given: tall enough for a real
+      // poster and three lines of title on a phone, clamped so it never eats a
+      // tablet page or the whole viewport.
+      final outer = constraints.maxWidth;
+      final slideWidth = outer - 32;
+      final height = (slideWidth * 0.62).clamp(206.0, 320.0);
+      // Poster fills most of the stage height but not all of it, so the title
+      // column keeps enough width for three lines on a 360dp phone.
+      final posterWidth = ((height - 28) * 0.56).clamp(88.0, 150.0);
+      final titleSize = (slideWidth * 0.055).clamp(14.0, 21.0);
+      return Column(children: [
+        SizedBox(
+          height: height,
+          child: PageView.builder(
+            controller: _ctrl,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemCount: widget.items.length,
+            itemBuilder: (_, i) {
+              final item = widget.items[i] as Map;
+              final img = (item['banner'] ?? item['image'] ?? '').toString();
+              final poster = (item['image'] ?? '').toString();
+              final art = poster.trim().isNotEmpty ? poster : img;
+              // The rank shown is the one the metadata source published, never
+              // the slide's position in this carousel.
+              final slideRank = itemRankLabel(item, 'trending') ??
+                  itemRankLabel(item, 'rated') ??
+                  itemRankLabel(item, 'popular');
+              final meta = <String>[
+                if ((item['format'] ?? '').toString().isNotEmpty)
+                  item['format'].toString(),
+                if ((item['year'] ?? '').toString().isNotEmpty)
+                  item['year'].toString(),
+                if ((item['episodes'] ?? '').toString().isNotEmpty)
+                  '${item['episodes']} EP',
+              ];
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: GestureDetector(
+                  onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => DetailScreen(
+                              animeId: item['id'].toString(),
+                              title: (item['title'] ?? 'Anime').toString()))),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(CamRadius.lg),
+                    child: Stack(fit: StackFit.expand, children: [
+                      // Blurred backplate from the same art; the poster is
+                      // painted at its true 2:3 ratio on top, so neither is
+                      // stretched or cropped into a strip.
+                      AnimeArtwork(
+                        image: img,
+                        poster: poster,
+                        decodeWidth: 1100,
+                      ),
+                      const DecoratedBox(
+                          decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                  begin: Alignment.centerLeft,
+                                  end: Alignment.centerRight,
+                                  colors: [
+                            Color(0xF20C0B0A),
+                            Color(0xA60C0B0A)
+                          ]))),
+                      Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Row(children: [
+                          SizedBox(
+                            width: posterWidth,
+                            height: posterWidth * 3 / 2,
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: Stack(fit: StackFit.expand, children: [
+                                CachedPosterImage(
+                                  url: art,
+                                  decodeWidth: (posterWidth * 3).round(),
+                                ),
+                                const DecoratedBox(
+                                    decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: [
+                                      Colors.transparent,
+                                      Color(0x66000000)
+                                    ]))),
+                              ]),
+                            ),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (slideRank != null)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 7, vertical: 3),
+                                      decoration: BoxDecoration(
+                                          color: CamColors.accent,
+                                          borderRadius: BorderRadius.circular(
+                                              CamRadius.sm)),
+                                      child: Text(slideRank.toUpperCase(),
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 9,
+                                              fontWeight: FontWeight.w900,
+                                              letterSpacing: 1.1)),
+                                    ),
+                                  const SizedBox(height: 8),
+                                  Flexible(
+                                    child: Text(
+                                      (item['title'] ?? '').toString(),
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: titleSize,
+                                        height: 1.12,
+                                        fontWeight: FontWeight.w900,
+                                        letterSpacing: -0.4,
+                                      ),
+                                    ),
+                                  ),
+                                  if (meta.isNotEmpty) ...[
+                                    const SizedBox(height: 6),
+                                    Text(meta.join('  \u00b7  '),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                            color: CamColors.inkDim,
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w600)),
+                                  ],
+                                  const SizedBox(height: 12),
+                                  Row(children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 10, vertical: 6),
+                                      decoration: BoxDecoration(
+                                          color: CamColors.accent,
+                                          borderRadius:
+                                              BorderRadius.circular(20)),
+                                      child: const Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.play_arrow_rounded,
+                                                size: 15, color: Colors.white),
+                                            SizedBox(width: 3),
+                                            Text('Watch',
+                                                style: TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 11.5,
+                                                    fontWeight:
+                                                        FontWeight.w800)),
+                                          ]),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    const Flexible(
+                                      child: Text('Free \u00b7 SUB & DUB',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                              color: CamColors.inkDim,
+                                              fontSize: 10)),
+                                    ),
+                                  ]),
+                                ]),
+                          ),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        const SizedBox(height: 10),
+        Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          for (var k = 0; k < widget.items.length; k++)
+            GestureDetector(
+              onTap: () {
+                _ctrl.animateToPage(k,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeOut);
+                setState(() => _page = k);
+              },
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: _page == k ? 22 : 7,
+                height: 3,
+                decoration: BoxDecoration(
+                  color: _page == k ? CamColors.accent : CamColors.line,
+                  borderRadius: BorderRadius.circular(2),
                 ),
               ),
-            );
-          },
-        ),
-      ),
-      const SizedBox(height: 8),
-      Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        for (var k = 0; k < widget.items.length; k++)
-          Container(
-              margin: const EdgeInsets.symmetric(horizontal: 3),
-              width: _page == k ? 20 : 8,
-              height: 2.5,
-              color: _page == k ? CamColors.accent : CamColors.line),
-      ]),
-    ]);
+            ),
+        ]),
+      ]);
+    });
   }
 }
+
 
 // ── Explore (real rails + genres) ───────────────────────
 class ExploreTab extends StatefulWidget {
@@ -4408,6 +4517,9 @@ class _DetailScreenState extends State<DetailScreen> {
       season: (info['season'] ?? '').toString(),
       height: chosen.height,
       durationMinutes: _episodeMinutes,
+      // Saved alongside the video so the episode still has English subtitles
+      // when it is watched offline.
+      subtitleUrl: englishSubtitleUrlFromBundle(bundle, Api.abs),
     );
   }
 

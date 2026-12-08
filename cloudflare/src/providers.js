@@ -1901,6 +1901,31 @@ export async function episodeBundle({
     return audioMatch(a) - audioMatch(b) || modeRank(a) - modeRank(b);
   });
 
+  // One English track per episode, not one per server.
+  //
+  // AniKoto and AnimeSuge resolve the same MegaPlay file for several mirrors,
+  // and an origin-mirrored HLS entry carries no tracks at all. That used to
+  // leave subtitles disabled on a server even though the episode's English
+  // track had already been resolved right next to it. The best resolved track
+  // list is attached to every playable server of this episode, with English
+  // first, so no working server is ever without subtitles.
+  const bestSubs = servers
+    .map((s) => (Array.isArray(s.subtitles) ? s.subtitles : []))
+    .filter((list) => list.length)
+    .sort((a, b) => b.length - a.length)[0];
+  if (bestSubs && bestSubs.length) {
+    const englishFirst = [...bestSubs].sort(
+      (a, b) =>
+        Number(!/eng|english/i.test(String(a.lang || ""))) -
+        Number(!/eng|english/i.test(String(b.lang || ""))),
+    );
+    for (const srv of servers) {
+      if (srv.playback_mode !== "hls" && srv.playback_mode !== "mp4") continue;
+      if (Array.isArray(srv.subtitles) && srv.subtitles.length) continue;
+      srv.subtitles = englishFirst.map((s) => ({ ...s }));
+    }
+  }
+
   // Anything the player can open must also be saveable.
   //
   // Downloads used to exist only when a scraper happened to publish a file, so

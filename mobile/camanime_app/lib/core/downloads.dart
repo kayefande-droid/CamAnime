@@ -60,6 +60,12 @@ class DownloadTask {
   /// "Spring 2013" style label; library folders group by anime + season.
   final String season;
 
+  /// English subtitle track published for this episode. It is saved next to
+  /// the video as `<episode>.en.vtt` when the download completes, so an
+  /// offline episode still shows English subtitles.
+  final String subtitleUrl;
+  String? subtitleName;
+
   /// Advertised pixel height of the saved file (0 when the provider is vague).
   final int height;
 
@@ -96,6 +102,8 @@ class DownloadTask {
     this.image = '',
     this.localName,
     this.season = '',
+    this.subtitleUrl = '',
+    this.subtitleName,
     this.height = 0,
     this.durationMinutes = 0,
     this.completedAt = 0,
@@ -146,6 +154,8 @@ class DownloadTask {
         'image': image,
         'local_name': localName,
         'season': season,
+        'subtitle_url': subtitleUrl,
+        'subtitle_name': subtitleName,
         'duration_min': durationMinutes,
         'height': height,
         'completed_at': completedAt,
@@ -169,6 +179,8 @@ class DownloadTask {
         image: (json['image'] ?? '').toString(),
         localName: json['local_name']?.toString(),
         season: (json['season'] ?? '').toString(),
+        subtitleUrl: (json['subtitle_url'] ?? '').toString(),
+        subtitleName: json['subtitle_name']?.toString(),
         durationMinutes: int.tryParse('${json['duration_min'] ?? 0}') ?? 0,
         height: int.tryParse('${json['height'] ?? 0}') ?? 0,
         completedAt: int.tryParse('${json['completed_at'] ?? 0}') ?? 0,
@@ -384,6 +396,15 @@ class DownloadManager extends ChangeNotifier {
   File? completedFile(DownloadTask task) {
     final file = _fileForStored(task.localName);
     return file != null && file.existsSync() ? file : null;
+  }
+
+  /// English subtitle sidecar saved with a downloaded episode, if any.
+  File? subtitleFile(DownloadTask task) {
+    final name = task.subtitleName;
+    if (name == null || name.trim().isEmpty || _media == null) return null;
+    final file =
+        File('${_media!.path}${Platform.pathSeparator}${name.trim()}');
+    return file.existsSync() ? file : null;
   }
 
   File? partFile(DownloadTask task) {
@@ -704,6 +725,7 @@ class DownloadManager extends ChangeNotifier {
     required String url,
     String image = '',
     String season = '',
+    String subtitleUrl = '',
     int height = 0,
     int durationMinutes = 0,
   }) async {
@@ -739,6 +761,7 @@ class DownloadManager extends ChangeNotifier {
       fileName: '$safeTitle.${_extensionFor(url)}',
       image: image,
       season: season.trim(),
+      subtitleUrl: subtitleUrl.trim(),
       height: height,
       durationMinutes: durationMinutes,
       total: 0,
@@ -1149,6 +1172,9 @@ class DownloadManager extends ChangeNotifier {
       ..error = ''
       ..completedAt = DateTime.now().millisecondsSinceEpoch
       ..updatedAt = DateTime.now().millisecondsSinceEpoch;
+    if (task.localName != null) {
+      await _saveSubtitle(task, task.localName!);
+    }
     // Write the completed record before announcing it, so a restart right after
     // "completed" cannot lose the queue entry for an episode already on disk.
     await _persist();
@@ -1166,6 +1192,35 @@ class DownloadManager extends ChangeNotifier {
     // "completed": the in-app offline file is already playable.
     if (task.devicePath == null || task.devicePath!.isEmpty) {
       unawaited(_autoExport(task));
+    }
+  }
+
+  /// Fetches the episode's English track and stores it beside the video.
+  ///
+  /// A downloaded episode is watched with no connection, so the provider's
+  /// subtitle file has to come down with it. Failure is silent: the episode is
+  /// still complete and playable, only without the optional track.
+  Future<void> _saveSubtitle(DownloadTask task, String localName) async {
+    final url = task.subtitleUrl.trim();
+    if (url.isEmpty || _media == null) return;
+    http.Client? client;
+    try {
+      client = _tunedClient();
+      final response = await client
+          .get(Uri.parse(url), headers: {...?await headersProvider?.call()})
+          .timeout(const Duration(seconds: 20));
+      if (response.statusCode != 200) return;
+      final text = utf8.decode(response.bodyBytes, allowMalformed: true);
+      if (!text.contains('-->')) return;
+      final sidecar = '${localName.replaceAll(RegExp(r'\.[A-Za-z0-9]+$'), '')}.en.vtt';
+      final file = File('${_media!.path}${Platform.pathSeparator}$sidecar');
+      await file.parent.create(recursive: true);
+      await file.writeAsBytes(response.bodyBytes, flush: true);
+      task.subtitleName = sidecar;
+    } catch (_) {
+      // The episode itself is already saved; a missing track is not a failure.
+    } finally {
+      client?.close();
     }
   }
 

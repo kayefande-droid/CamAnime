@@ -12,6 +12,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../core/activity.dart';
 import '../core/cam_ui.dart';
+import '../core/downloads.dart';
 import '../core/mini_player.dart';
 import '../core/models.dart';
 import '../core/player_ratio.dart';
@@ -169,6 +170,10 @@ class _PlayerScreenState extends State<PlayerScreen>
   int _preferredServer = 0;
   bool _dataSaver = false;
   bool _qualityFallbackTried = false;
+
+  /// One automatic reload when every server has already failed, so a network
+  /// blip does not leave a dead frame behind.
+  int _autoReloads = 0;
 
   /// The provider player is offered once per episode load, never in a loop.
   bool _serverFallbackTried = false;
@@ -465,16 +470,44 @@ class _PlayerScreenState extends State<PlayerScreen>
     });
     await _disposePlayback();
     unawaited(_loadSubtitles());
+    unawaited(_warmNext());
     await _tryUrls();
+  }
+
+  /// Resolves the following episode while this one is still connecting, so the
+  /// next tap — or the end-of-episode auto-advance — starts on a warm bundle
+  /// instead of waiting on a provider scrape. Failures are silent: the current
+  /// episode already plays and the next one retries on demand.
+  Future<void> _warmNext() async {
+    if (_local) return;
+    final id = widget.animeId ?? current.animeId;
+    final ep = current.episode ?? widget.episode;
+    if (id.isEmpty || ep == null || ep <= 0) return;
+    await Api.prefetchEpisode(id, ep + 1, widget.audio ?? _currentAudio);
   }
 
   /// Fetches the English track for the current episode and parses its cues.
   /// Subtitles are additive: a failed fetch never blocks playback.
+  /// The episode's English tracks, whichever server published them.
+  ///
+  /// A provider can hand back a mirror with no track list while another mirror
+  /// of the same episode already resolved one; falling back across the whole
+  /// bundle keeps subtitles on screen instead of silently disabling them when
+  /// the player fails over to a different server.
+  List<SubtitleTrack> _subtitleCandidates() {
+    for (final source in [current, ...playlist, ..._episodeVariants]) {
+      if (source.subtitles.isNotEmpty) return source.subtitles;
+    }
+    return widget.subtitles;
+  }
+
   Future<void> _loadSubtitles() async {
-    final tracks = current.subtitles.isNotEmpty
-        ? current.subtitles
-        : widget.subtitles;
-    final track = _local ? null : englishSubtitleTrack(tracks);
+    if (_local) {
+      await _loadOfflineSubtitles();
+      return;
+    }
+    final tracks = _subtitleCandidates();
+    final track = englishSubtitleTrack(tracks);
     _cueIndex = 0;
     if (track == null) {
       if (mounted) {
@@ -508,6 +541,43 @@ class _PlayerScreenState extends State<PlayerScreen>
       if (mounted && identical(_subTrack, track)) {
         setState(() => _subsLoading = false);
       }
+    }
+  }
+
+  /// Subtitles for a downloaded episode, read from the sidecar the downloader
+  /// saved next to the video. Without a saved track the episode still plays;
+  /// it simply has none to draw.
+  Future<void> _loadOfflineSubtitles() async {
+    _cueIndex = 0;
+    final id = int.tryParse(current.animeId);
+    final ep = current.episode ?? widget.episode;
+    File? sidecar;
+    if (id != null && ep != null) {
+      final task = DownloadManager.instance.taskFor(id, ep);
+      if (task != null) sidecar = DownloadManager.instance.subtitleFile(task);
+    }
+    if (sidecar == null) {
+      if (mounted) {
+        setState(() {
+          _subTrack = null;
+          _cues = const [];
+          _subsLoading = false;
+        });
+      }
+      return;
+    }
+    setState(() => _subsLoading = true);
+    try {
+      final body = await sidecar.readAsString();
+      if (!mounted) return;
+      setState(() {
+        _cues = parseSubtitleCues(body);
+        _subTrack = SubtitleTrack(
+            url: sidecar!.path, lang: 'English', isDefault: true);
+        _subsLoading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _subsLoading = false);
     }
   }
 
@@ -602,10 +672,6 @@ class _PlayerScreenState extends State<PlayerScreen>
         }
         unawaited(_rememberServer(i));
         _scheduleHide();
-        if (!_local && widget.animeId != null && widget.episode != null) {
-          unawaited(Api.prefetchEpisode(
-              widget.animeId!, widget.episode! + 1, widget.audio ?? 'sub'));
-        }
         return;
       } catch (e) {
         try {
@@ -675,6 +741,7 @@ class _PlayerScreenState extends State<PlayerScreen>
 
   Future<void> _retry() async {
     _urlIndex = 0;
+    _autoReloads = 0;
     _autoHops = 0;
     _qualityFallbackTried = false;
     await _loadCurrent();
@@ -756,6 +823,15 @@ class _PlayerScreenState extends State<PlayerScreen>
     if (v.value.hasError && _error == null) {
       if (_urlIndex + 1 < _urls.length) {
         _nextMirror();
+        return;
+      }
+      // Every mirror has failed while the frame was live. One clean reload
+      // (fresh controller, fresh DNS/TLS) recovers from a network blip that a
+      // dead controller would otherwise keep showing as a frozen picture.
+      if (!_local && _autoReloads < 2) {
+        _autoReloads += 1;
+        _urlIndex = 0;
+        Future<void>(() => _loadCurrent());
         return;
       }
     }
@@ -1083,13 +1159,21 @@ class _PlayerScreenState extends State<PlayerScreen>
       // Immersive mode keeps the same player, but gives every available pixel
       // to the video and lets the back gesture exit fullscreen first.
       return PopScope(
-        canPop: false,
+        canPop: !_fullscreen,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _toggleFullscreen();
         },
         child: Scaffold(
           backgroundColor: Colors.black,
-          body: _surface(fill: true),
+          body: SafeArea(
+            // The header stays above the picture in landscape too, so Next is
+            // always clear of the transport buttons instead of sitting on top
+            // of the video with the rest of the chrome.
+            child: Column(children: [
+              _playerHeader(immersive: true),
+              Expanded(child: _surface(fill: true)),
+            ]),
+          ),
         ),
       );
     }
@@ -1099,63 +1183,49 @@ class _PlayerScreenState extends State<PlayerScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            _playerHeader(),
             _surface(),
             if (playlist.length > 1) _episodeStrip(),
-            const SizedBox(height: 16),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 26),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 26),
                 children: [
-                  Text(
-                    current.animeTitle.isEmpty
-                        ? widget.label
-                        : current.animeTitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    current.episode != null
-                        ? 'Episode ${current.episode}'
-                        : current.label,
-                    style: const TextStyle(
-                      color: CamColors.inkDim,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
                   Row(children: [
-                    if (_canHaveNext)
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _advancing ? null : () => _goNext(),
-                          icon: _advancing
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child:
-                                      CircularProgressIndicator(strokeWidth: 2),
-                                )
-                              : const Icon(Icons.skip_next_rounded, size: 20),
-                          label: const Text('Next episode'),
+                    Expanded(
+                      child: Text(
+                        current.episode != null
+                            ? 'Episode ${current.episode}'
+                            : current.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: CamColors.inkDim,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                    if (_canHaveNext && playlist.length > 1)
-                      const SizedBox(width: 10),
-                    if (playlist.length > 1)
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _openEpisodes,
-                          icon: const Icon(Icons.list_rounded, size: 20),
-                          label: Text('Episodes (${playlist.length})'),
-                        ),
+                    ),
+                    if (widget.audio != null &&
+                        MediaQuery.sizeOf(context).width < 400)
+                      _AudioSwitchButton(
+                        currentAudio: _currentAudio,
+                        onSwitch: _switchAudio,
+                        enabled: !_switching,
+                        dubUnavailable:
+                            _dubBlocked || (widget.dubAvailable ?? true) == false,
                       ),
                   ]),
+                  if (playlist.length > 1) ...[
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: _openEpisodes,
+                        icon: const Icon(Icons.list_rounded, size: 19),
+                        label: Text('All episodes (${playlist.length})'),
+                      ),
+                    ),
+                  ],
                   if (_recommended.isNotEmpty || _recsLoading) ...[
                     const SizedBox(height: 26),
                     const Text('More to watch',
@@ -1173,6 +1243,180 @@ class _PlayerScreenState extends State<PlayerScreen>
     );
   }
 
+
+  /// Title, audio, subtitles, next episode and the overflow actions.
+  ///
+  /// This row lives *above* the picture in both orientations, so the primary
+  /// action is reachable without scrolling and nothing in the overlay has to
+  /// compete with the title or the audio badge for room. Everything secondary
+  /// (fullscreen, mini-player, playback settings, screen ratio) is in the menu,
+  /// which is what used to overlap itself on a narrow portrait frame.
+  Widget _playerHeader({bool immersive = false}) {
+    final width = MediaQuery.sizeOf(context).width;
+    final title =
+        current.animeTitle.isEmpty ? widget.label : current.animeTitle;
+    final showAudio = width >= 400 && widget.audio != null;
+    final labelledNext = width >= 430;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(2, immersive ? 0 : 2, 6, immersive ? 2 : 2),
+      child: Row(children: [
+        _overlayButton(
+          icon: Icons.arrow_back_ios_new_rounded,
+          tooltip: 'Close player',
+          onPressed: () => Navigator.maybePop(context),
+        ),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -0.2,
+            ),
+          ),
+        ),
+        if (showAudio) ...[
+          const SizedBox(width: 4),
+          _AudioSwitchButton(
+            currentAudio: _currentAudio,
+            onSwitch: _switchAudio,
+            enabled: !_switching,
+            dubUnavailable:
+                _dubBlocked || (widget.dubAvailable ?? true) == false,
+          ),
+        ],
+        _overlayButton(
+          icon: _subsOn && _subTrack != null
+              ? Icons.closed_caption_rounded
+              : Icons.closed_caption_off_rounded,
+          tooltip: _subTrack == null
+              ? 'No English subtitles for this episode'
+              : (_subsOn ? 'Turn subtitles off' : 'Turn subtitles on'),
+          color: _subTrack == null
+              ? Colors.white30
+              : (_subsOn ? CamColors.accent : Colors.white),
+          onPressed: _subTrack == null ? null : _toggleSubtitles,
+        ),
+        if (_canHaveNext) ...[
+          const SizedBox(width: 2),
+          if (labelledNext)
+            FilledButton.icon(
+              onPressed: _advancing ? null : () => _goNext(),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                textStyle: const TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 12.5),
+              ),
+              icon: _advancing
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.skip_next_rounded, size: 18),
+              label: const Text('Next'),
+            )
+          else
+            IconButton.filled(
+              tooltip: 'Next episode',
+              visualDensity: VisualDensity.compact,
+              onPressed: _advancing ? null : () => _goNext(),
+              icon: _advancing
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.skip_next_rounded, size: 18),
+            ),
+        ],
+        _headerMenu(),
+      ]),
+    );
+  }
+
+  /// Secondary player actions, one tap away instead of crowding the header.
+  Widget _headerMenu() {
+    return PopupMenuButton<String>(
+      tooltip: 'More player options',
+      color: CamColors.surface,
+      iconSize: 20,
+      icon: const Icon(Icons.more_vert_rounded),
+      onSelected: (value) {
+        switch (value) {
+          case 'full':
+            _toggleFullscreen();
+          case 'mini':
+            _minimize();
+          case 'settings':
+            _openSettings();
+          case 'ratio':
+            _openRatioSheet();
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'full',
+          child: Row(children: [
+            Icon(
+                _fullscreen
+                    ? Icons.fullscreen_exit_rounded
+                    : Icons.fullscreen_rounded,
+                size: 18),
+            const SizedBox(width: 10),
+            Text(_fullscreen ? 'Exit fullscreen' : 'Fullscreen'),
+          ]),
+        ),
+        const PopupMenuItem(
+          value: 'mini',
+          child: Row(children: [
+            Icon(Icons.picture_in_picture_alt_rounded, size: 18),
+            SizedBox(width: 10),
+            Text('Mini-player'),
+          ]),
+        ),
+        const PopupMenuItem(
+          value: 'settings',
+          child: Row(children: [
+            Icon(Icons.tune_rounded, size: 18),
+            SizedBox(width: 10),
+            Text('Playback settings'),
+          ]),
+        ),
+        PopupMenuItem(
+          value: 'ratio',
+          child: Row(children: [
+            const Icon(Icons.aspect_ratio_rounded, size: 18),
+            const SizedBox(width: 10),
+            Text('Screen ratio · ${_ratio.label}'),
+          ]),
+        ),
+      ],
+    );
+  }
+
+  Widget _overlayButton({
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback? onPressed,
+    double size = 20,
+    Color color = Colors.white,
+  }) {
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: onPressed,
+      iconSize: size,
+      visualDensity: VisualDensity.compact,
+      padding: const EdgeInsets.all(7),
+      constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+      icon: Icon(icon, size: size, color: onPressed == null ? Colors.white30 : color),
+    );
+  }
 
   Widget _surface({bool fill = false}) {
     final v = _video;
@@ -1204,7 +1448,21 @@ class _PlayerScreenState extends State<PlayerScreen>
         ),
       ),
     );
-    return fill ? Center(child: surface) : surface;
+    if (fill) return Center(child: surface);
+    // Portrait: a very wide source would otherwise leave a strip of video with
+    // the controls crammed on top of it, and a very tall one would push the
+    // episode info off-screen. Keep the frame inside a sane band.
+    final screen = MediaQuery.sizeOf(context);
+    final available = (screen.height - MediaQuery.paddingOf(context).vertical);
+    final maxHeight = available * 0.46;
+    final wantedMin = (available * 0.26).clamp(150.0, 260.0);
+    final minHeight = wantedMin <= maxHeight ? wantedMin : maxHeight;
+    final height =
+        (screen.width / frameAspect).clamp(minHeight, maxHeight).toDouble();
+    return SizedBox(
+      height: height,
+      child: Center(child: surface),
+    );
   }
 
   /// Paints the texture inside the frame. Contain keeps VideoPlayer's own
@@ -1236,7 +1494,7 @@ class _PlayerScreenState extends State<PlayerScreen>
   /// picture fills the frame the cue sits just above the control bar (or just
   /// above the bottom edge while the controls are hidden), never in the centre.
   Widget _subtitleLayer() {
-    if (!_subsOn || _local) return const SizedBox.shrink();
+    if (!_subsOn) return const SizedBox.shrink();
     final cue = _cueAt(_dragMs ?? _posMs);
     if (cue == null) return const SizedBox.shrink();
     return Positioned.fill(
@@ -1256,7 +1514,7 @@ class _PlayerScreenState extends State<PlayerScreen>
               final pictureHeight = w / va;
               if (pictureHeight < h) letterbox = (h - pictureHeight) / 2;
             }
-            final controls = _showControls ? (_fullscreen ? 92.0 : 72.0) : 0.0;
+            final controls = _showControls ? 50.0 : 0.0;
             final gap = h < 240 ? 6.0 : 12.0;
             final bottom = letterbox > 18
                 ? letterbox * 0.55 + gap
@@ -1340,255 +1598,132 @@ class _PlayerScreenState extends State<PlayerScreen>
     final total =
         _durMs > 0 ? _durMs : (_video?.value.duration.inMilliseconds ?? 0);
     final pos = (_dragMs ?? _posMs).clamp(0, total == 0 ? 0 : total);
-    // Narrow phones and short landscape windows both run out of room for six
-    // trailing icons on one row, so the secondary actions fold into one menu
-    // instead of squeezing the episode title to nothing.
-    final view = MediaQuery.sizeOf(context);
-    final compact = view.width < 430;
-    final short = view.height < 420;
-    final playSize = short ? 46.0 : 58.0;
-    final playGap = short ? 10.0 : 18.0;
     return AnimatedOpacity(
       opacity: _showControls ? 1 : 0,
       duration: const Duration(milliseconds: 180),
       child: IgnorePointer(
         ignoring: !_showControls,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            // Readability scrims, top and bottom.
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.black54, Colors.transparent],
-                  stops: [0, 0.35],
+        child: LayoutBuilder(
+          builder: (context, box) {
+            // Measure the picture itself, not the phone: a portrait frame is
+            // only as tall as the episode, so breakpoints taken from the screen
+            // used to let the transport row and the timeline collide on wide
+            // videos. Options now live in the header menu, so this overlay is
+            // only playback and the timeline.
+            final w = box.maxWidth;
+            final h = box.maxHeight;
+            final narrow = w < 380;
+            final short = h < 300;
+            final playSize = short ? 44.0 : (narrow ? 52.0 : 58.0);
+            final playGap = short ? 8.0 : 16.0;
+            final edge = w < 340 ? 6.0 : 12.0;
+            final clockStyle = TextStyle(
+              color: Colors.white,
+              fontSize: short ? 10.5 : 11.5,
+              fontWeight: FontWeight.w600,
+            );
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.bottomCenter,
+                      end: Alignment.topCenter,
+                      colors: [Colors.black87, Colors.transparent],
+                      stops: [0, 0.45],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [Colors.black87, Colors.transparent],
-                  stops: [0, 0.55],
-                ),
-              ),
-            ),
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              child: Row(children: [
-                IconButton(
-                  tooltip: 'Close player',
-                  onPressed: () => Navigator.maybePop(context),
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded,
-                      color: Colors.white, size: 19),
-                ),
-                Expanded(
+                Center(
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
-                        current.label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700),
+                      _roundButton(
+                        icon: Icons.replay_10_rounded,
+                        label: 'Back 10 seconds',
+                        onTap: () => _skip(-10),
+                        size: playSize,
                       ),
-                      if (widget.audio != null) ...[
-                        const SizedBox(width: 8),
-                        _AudioSwitchButton(
-                          currentAudio: _currentAudio,
-                          onSwitch: _switchAudio,
-                          enabled: !_switching,
-                          dubUnavailable:
-                              _dubBlocked || (widget.dubAvailable ?? true) == false,
+                      SizedBox(width: playGap),
+                      _roundButton(
+                        icon: _ended
+                            ? Icons.replay_rounded
+                            : (_video?.value.isPlaying ?? false)
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                        label: _ended
+                            ? 'Replay episode'
+                            : (_video?.value.isPlaying ?? false)
+                                ? 'Pause'
+                                : 'Play',
+                        size: playSize,
+                        onTap: _togglePlay,
+                      ),
+                      SizedBox(width: playGap),
+                      _roundButton(
+                        icon: Icons.forward_10_rounded,
+                        label: 'Forward 10 seconds',
+                        onTap: () => _skip(10),
+                        size: playSize,
+                      ),
+                    ],
+                  ),
+                ),
+                if (_ended)
+                  Positioned(
+                    left: edge,
+                    right: edge,
+                    bottom: short ? 46 : 52,
+                    child: _endCard(),
+                  ),
+                Positioned(
+                  left: edge,
+                  right: edge,
+                  bottom: 0,
+                  child: Row(children: [
+                    Text(_clock(pos), style: clockStyle),
+                    Expanded(
+                      child: SliderTheme(
+                        data: SliderTheme.of(context).copyWith(
+                          trackHeight: 2.5,
+                          thumbShape: const RoundSliderThumbShape(
+                              enabledThumbRadius: 6),
+                          overlayShape: const RoundSliderOverlayShape(
+                              overlayRadius: 16),
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  tooltip: _subTrack == null
-                      ? 'No English subtitles for this episode'
-                      : (_subsOn ? 'Turn subtitles off' : 'Turn subtitles on'),
-                  onPressed: _subTrack == null ? null : _toggleSubtitles,
-                  icon: Icon(
-                    _subsOn && _subTrack != null
-                        ? Icons.closed_caption_rounded
-                        : Icons.closed_caption_off_rounded,
-                    color: _subTrack == null
-                        ? Colors.white30
-                        : (_subsOn ? CamColors.accent : Colors.white),
-                    size: 21,
-                  ),
-                ),
-                if (compact)
-                  PopupMenuButton<String>(
-                    tooltip: 'More player options',
-                    color: CamColors.surface,
-                    icon: const Icon(Icons.more_vert_rounded,
-                        color: Colors.white, size: 20),
-                    onSelected: (value) {
-                      if (value == 'full') _toggleFullscreen();
-                      if (value == 'mini') _minimize();
-                    },
-                    itemBuilder: (_) => [
-                      PopupMenuItem(
-                        value: 'full',
-                        child: Row(children: [
-                          Icon(
-                              _fullscreen
-                                  ? Icons.fullscreen_exit_rounded
-                                  : Icons.fullscreen_rounded,
-                              size: 18),
-                          const SizedBox(width: 10),
-                          Text(_fullscreen ? 'Exit fullscreen' : 'Fullscreen'),
-                        ]),
+                        child: Slider(
+                          value: pos.toDouble().clamp(
+                              0, total == 0 ? 1 : total.toDouble()),
+                          max: total == 0 ? 1 : total.toDouble(),
+                          activeColor: CamColors.accent,
+                          inactiveColor: Colors.white24,
+                          onChanged: (value) {
+                            setState(() => _dragMs = value.round());
+                            _hideTimer?.cancel();
+                          },
+                          onChangeEnd: (value) async {
+                            await _seekTo(value.round());
+                            if (mounted) setState(() => _dragMs = null);
+                            _scheduleHide();
+                          },
+                        ),
                       ),
-                      const PopupMenuItem(
-                        value: 'mini',
-                        child: Row(children: [
-                          Icon(Icons.picture_in_picture_alt_rounded, size: 18),
-                          SizedBox(width: 10),
-                          Text('Mini-player'),
-                        ]),
-                      ),
-                    ],
-                  )
-                else ...[
-                  IconButton(
-                    tooltip: _fullscreen ? 'Exit fullscreen' : 'Fullscreen',
-                    onPressed: _toggleFullscreen,
-                    icon: Icon(
-                        _fullscreen
-                            ? Icons.fullscreen_exit_rounded
-                            : Icons.fullscreen_rounded,
-                        color: Colors.white,
-                        size: 21),
-                  ),
-                  IconButton(
-                    tooltip: 'Play in mini-player',
-                    onPressed: _minimize,
-                    icon: const Icon(Icons.picture_in_picture_alt_rounded,
-                        color: Colors.white, size: 20),
-                  ),
-                ],
-              ]),
-            ),
-            Center(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _roundButton(
-                    icon: Icons.replay_10_rounded,
-                    label: 'Back 10 seconds',
-                    onTap: () => _skip(-10),
-                  ),
-                  SizedBox(width: playGap),
-                  _roundButton(
-                    icon: _ended
-                        ? Icons.replay_rounded
-                        : (_video?.value.isPlaying ?? false)
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                    label: _ended
-                        ? 'Replay episode'
-                        : (_video?.value.isPlaying ?? false)
-                            ? 'Pause'
-                            : 'Play',
-                    size: playSize,
-                    onTap: _togglePlay,
-                  ),
-                  SizedBox(width: playGap),
-                  _roundButton(
-                    icon: Icons.forward_10_rounded,
-                    label: 'Forward 10 seconds',
-                    onTap: () => _skip(10),
-                  ),
-                  if (_canHaveNext || _advancing) ...[
-                    const SizedBox(width: 18),
-                    _roundButton(
-                      icon: Icons.skip_next_rounded,
-                      label: 'Next episode',
-                      busy: _advancing,
-                      onTap: _advancing ? null : () => _goNext(),
                     ),
-                  ],
-                ],
-              ),
-            ),
-            if (_ended)
-              Positioned(
-                left: 18,
-                right: 18,
-                bottom: 74,
-                child: _ended ? _endCard() : const SizedBox.shrink(),
-              ),
-            Positioned(
-              left: 8,
-              right: 8,
-              bottom: 0,
-              child: Row(children: [
-                Text(_clock(pos),
-                    style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600)),
-                Expanded(
-                  child: SliderTheme(
-                    data: SliderTheme.of(context).copyWith(
-                      trackHeight: 2.5,
-                      thumbShape:
-                          const RoundSliderThumbShape(enabledThumbRadius: 6),
-                      overlayShape:
-                          const RoundSliderOverlayShape(overlayRadius: 16),
+                    if (!narrow)
+                      Text(_clock(total),
+                          style: clockStyle.copyWith(color: Colors.white70)),
+                    _overlayButton(
+                      icon: Icons.tune_rounded,
+                      tooltip: 'Playback settings',
+                      size: short ? 18 : 20,
+                      onPressed: _openSettings,
                     ),
-                    child: Slider(
-                      value: pos
-                          .toDouble()
-                          .clamp(0, total == 0 ? 1 : total.toDouble()),
-                      max: total == 0 ? 1 : total.toDouble(),
-                      activeColor: CamColors.accent,
-                      inactiveColor: Colors.white24,
-                      onChanged: (value) {
-                        setState(() => _dragMs = value.round());
-                        _hideTimer?.cancel();
-                      },
-                      onChangeEnd: (value) async {
-                        await _seekTo(value.round());
-                        if (mounted) setState(() => _dragMs = null);
-                        _scheduleHide();
-                      },
-                    ),
-                  ),
+                  ]),
                 ),
-                if (view.width >= 340)
-                  Text(_clock(total),
-                      style: const TextStyle(
-                          color: Colors.white70, fontSize: 11.5)),
-                IconButton(
-                  tooltip: 'Playback settings',
-                  onPressed: _openSettings,
-                  icon: const Icon(Icons.tune_rounded,
-                      color: Colors.white, size: 20),
-                ),
-                if (_fullscreen)
-                  IconButton(
-                    tooltip: 'Screen ratio: ${_ratio.label}',
-                    onPressed: _openRatioSheet,
-                    icon: const Icon(Icons.aspect_ratio_rounded,
-                        color: Colors.white, size: 20),
-                  ),
-              ]),
-            ),
-          ],
+              ],
+            );
+          },
         ),
       ),
     );

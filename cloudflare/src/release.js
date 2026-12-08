@@ -11,8 +11,8 @@
 // Stays on the published build until the next APK is actually uploaded to R2:
 // advertising 37 while /get/android still serves build 36 makes every install
 // offer an update that can never complete.
-export const LATEST_VERSION = "2.19.8";
-export const LATEST_BUILD = 46;
+export const LATEST_VERSION = "2.19.9";
+export const LATEST_BUILD = 47;
 
 /** Builds below this cannot stream or download. */
 export const MIN_SUPPORTED_VERSION = "2.9.0";
@@ -23,12 +23,13 @@ export const DISCONTINUED_VERSION = "2.7.0";
 export const DISCONTINUED_BUILD = 17;
 
 /** SHA-256 of the APK published at /get/android (static/downloads/CamAnime.apk). */
-export const APK_SHA256 = "2a77f4e499f9895e102c7f4bd818a371ea13e6ac813aa11c689a4a64cb41e502";
+export const APK_SHA256 = "cefe56a163de0ce3153885f74dff7eb48a25407b26c3edb37eb7a744180d9561";
 
 /** Download filename shown to users, so saved APKs are never ambiguous. */
 export const APK_FILENAME = `CamAnime-${LATEST_VERSION}-build${LATEST_BUILD}.apk`;
 
 export const RELEASE_NOTES =
+  "Build 47: the player header now carries the title, subtitles toggle and the Next episode button above the picture in portrait and landscape, so Next is reachable without scrolling and never crowds the transport buttons. The overlay is down to playback and the timeline, with every secondary option in one menu that can no longer overlap on a narrow or very wide episode. The next episode starts resolving while the current one is connecting, a dead server reconnects automatically, and a home slide is now a real poster at true 2:3 beside the title instead of art stretched across a strip. English subtitles are attached to every playable server of an episode, survive a server switch, and are saved alongside downloads for offline viewing. " +
   "Build 46: a new mirror source (AnimeSuge) is now part of every episode " +
   "bundle, so shows that aired this season — including titles that used to " +
   "open with no episode list at all — now list their episodes and play with " +
